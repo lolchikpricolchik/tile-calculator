@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Техпотери">
+    <meta name="theme-color" content="#f2f2f7">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <title>Расчёт техпотерь</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            margin: 0; padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f2f2f7;
+            color: #1c1c1e;
+            -webkit-font-smoothing: antialiased;
+        }
+        body { padding: 0 0 100px; min-height: 100vh; }
+
+        .app-header {
+            position: sticky; top: 0; z-index: 50;
+            background: rgba(255,255,255,0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid #e5e5ea;
+            padding: 10px 12px;
+            padding-top: calc(10px + env(safe-area-inset-top));
+            display: flex; align-items: center; gap: 10px;
+        }
+        .menu-btn {
+            width: 40px; height: 40px; border-radius: 10px;
+            background: #f2f2f7; border: none;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px; cursor: pointer; color: #007aff; flex-shrink: 0;
+        }
+        .menu-btn:active { background: #e5e5ea; }
+        .header-title { font-size: 16px; font-weight: 700; flex: 1; }
+        .header-spacer { width: 40px; flex-shrink: 0; }
+
+        .menu-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+            z-index: 200; display: none; opacity: 0; transition: opacity 0.2s;
+        }
+        .menu-overlay.show { display: block; opacity: 1; }
+
+        .menu-panel {
+            position: fixed; top: 0; left: 0; bottom: 0;
+            width: 78%; max-width: 320px; background: #fff;
+            z-index: 201; transform: translateX(-100%);
+            transition: transform 0.25s ease;
+            padding-top: calc(20px + env(safe-area-inset-top));
+            padding-bottom: env(safe-area-inset-bottom);
+            display: flex; flex-direction: column; overflow-y: auto;
+        }
+        .menu-panel.show { transform: translateX(0); }
+        .menu-header {
+            padding: 10px 20px 16px; font-size: 20px; font-weight: 800;
+            border-bottom: 1px solid #f2f2f7; margin-bottom: 8px;
+        }
+        .menu-item {
+            display: flex; align-items: center; gap: 14px;
+            padding: 14px 20px; font-size: 16px; font-weight: 500;
+            cursor: pointer; color: #1c1c1e; transition: background 0.15s;
+        }
+        .menu-item:active { background: #f2f2f7; }
+        .menu-item.active { color: #007aff; background: #f0f7ff; }
+        .menu-item .mi-icon { font-size: 20px; width: 26px; text-align: center; }
+
+        .container { padding: 12px; }
+        .screen { display: none; }
+        .screen.active { display: block; }
+
+        .card {
+            background: #fff; border-radius: 16px; padding: 14px;
+            margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .card-title {
+            font-size: 11px; font-weight: 700; color: #8e8e93;
+            text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px;
+        }
+
+        .fmt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .fmt-item {
+            background: #f9f9fb; border: 1.5px solid transparent; border-radius: 12px;
+            padding: 10px 12px; cursor: pointer; transition: all 0.15s;
+            min-height: 66px; display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .fmt-item:active { transform: scale(0.98); }
+        .fmt-item.selected { background: #e8f1ff; border-color: #007aff; }
+        .fmt-name { font-size: 15px; font-weight: 600; line-height: 1.2; }
+        .fmt-item.selected .fmt-name { color: #007aff; }
+        .fmt-sub { font-size: 10px; color: #8e8e93; margin-top: 2px; line-height: 1.2; }
+        .fmt-item.selected .fmt-sub { color: #4a9eff; }
+        .fmt-loss { font-size: 11px; color: #8e8e93; margin-top: 6px; line-height: 1.3; }
+        .fmt-item.selected .fmt-loss { color: #007aff; }
+        .fmt-loss b { font-weight: 600; }
+
+        .rect-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 2px 2px; border-top: 1px solid #f2f2f7;
+            margin-top: 10px; cursor: pointer;
+        }
+        .rect-row .rect-label { font-size: 14px; font-weight: 500; flex: 1; }
+        .rect-row .hint { font-size: 11px; color: #8e8e93; margin-top: 2px; }
+        .switch { position: relative; width: 46px; height: 28px; flex-shrink: 0; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; inset: 0; background: #e5e5ea;
+            border-radius: 28px; transition: background 0.2s;
+        }
+        .slider::before {
+            content: ''; position: absolute; width: 24px; height: 24px;
+            left: 2px; top: 2px; background: #fff; border-radius: 50%;
+            transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+        .switch input:checked + .slider { background: #ff9500; }
+        .switch input:checked + .slider::before { transform: translateX(18px); }
+
+        .row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 0; border-bottom: 1px solid #f2f2f7;
+        }
+        .row:last-child { border-bottom: none; }
+        .row label { font-size: 15px; flex: 1; }
+        .row input, .row select {
+            width: 120px; padding: 10px 12px; border: 1.5px solid #d1d1d6;
+            border-radius: 10px; font-size: 17px; text-align: right;
+            background: #f9f9fb; color: #1c1c1e; outline: none; font-weight: 600;
+            -webkit-appearance: none; appearance: none;
+        }
+        .row input[type="text"] { text-align: left; text-align-last: left; }
+        .row select { text-align: left; text-align-last: left; }
+        .row input:focus, .row select:focus { border-color: #007aff; background: #fff; }
+        .row input:disabled { background: #f2f2f7; color: #8e8e93; }
+        .unit { font-size: 12px; color: #8e8e93; margin-left: 8px; min-width: 24px; text-align: left; }
+
+        .sticky-calc {
+            position: fixed; left: 0; right: 0; bottom: 0;
+            padding: 10px 12px;
+            padding-bottom: calc(10px + env(safe-area-inset-bottom));
+            background: linear-gradient(to top, #f2f2f7 60%, rgba(242,242,247,0));
+            z-index: 100; display: none;
+        }
+        .sticky-calc.show { display: block; }
+        .btn {
+            width: 100%; padding: 16px; background: #007aff; color: #fff;
+            border: none; border-radius: 14px; font-size: 17px; font-weight: 700;
+            cursor: pointer; box-shadow: 0 4px 14px rgba(0,122,255,0.35);
+            transition: transform 0.1s, background 0.1s;
+        }
+        .btn:active { transform: scale(0.98); background: #0056cc; }
+
+        .btn-secondary {
+            width: 100%; background: #f2f2f7; color: #007aff; border: none;
+            border-radius: 10px; font-size: 13px; font-weight: 600;
+            padding: 10px; margin-top: 8px; cursor: pointer;
+        }
+        .btn-secondary:active { background: #e5e5ea; }
+        .btn-danger {
+            width: 100%; background: #ffebeb; color: #c00; border: none;
+            border-radius: 10px; font-size: 13px; font-weight: 600;
+            padding: 10px; margin-top: 8px; cursor: pointer;
+        }
+        .btn-danger:active { background: #ffd6d6; }
+
+        .result {
+            background: #fff; border-radius: 16px; overflow: hidden;
+            display: none; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .result.show { display: block; }
+        .result-hero {
+            background: linear-gradient(135deg, #007aff, #0056cc);
+            color: #fff; padding: 18px 18px 16px;
+        }
+        .result-hero.warn { background: linear-gradient(135deg, #ff9500, #ff6b00); }
+        .result-hero .hero-label {
+            font-size: 12px; opacity: 0.85; text-transform: uppercase;
+            letter-spacing: 0.6px; font-weight: 600;
+        }
+        .result-hero .hero-value {
+            font-size: 32px; font-weight: 800; margin-top: 4px; line-height: 1.1;
+        }
+        .result-hero .hero-sub {
+            font-size: 14px; opacity: 0.9; margin-top: 4px; font-weight: 500;
+        }
+        .result-meta {
+            padding: 12px 16px; border-bottom: 1px solid #f2f2f7;
+            font-size: 13px; color: #8e8e93; line-height: 1.5;
+        }
+        .result-meta b { color: #1c1c1e; font-weight: 600; }
+
+        .loss-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .loss-table th {
+            text-align: left; font-size: 11px; font-weight: 700; color: #8e8e93;
+            text-transform: uppercase; letter-spacing: 0.4px;
+            padding: 10px 16px 6px; border-bottom: 1px solid #f2f2f7;
+        }
+        .loss-table th.num { text-align: right; }
+        .loss-table td {
+            padding: 10px 16px; border-bottom: 1px solid #f2f2f7; vertical-align: middle;
+        }
+        .loss-table td.num { text-align: right; }
+        .loss-table tr:last-child td { border-bottom: none; }
+        .loss-table td.name { font-weight: 500; color: #1c1c1e; }
+        .loss-table td.m2 { font-weight: 700; color: #1c1c1e; white-space: nowrap; }
+        .loss-table td.pct { color: #8e8e93; font-weight: 500; white-space: nowrap; }
+        .loss-table td.pcs { color: #8e8e93; font-size: 12px; white-space: nowrap; }
+        .loss-table tr.total td {
+            border-top: 2px solid #007aff; padding-top: 12px; padding-bottom: 12px;
+        }
+        .loss-table tr.total td.name,
+        .loss-table tr.total td.m2 { color: #007aff; font-weight: 700; }
+        .loss-table tr.excess td.pct { color: #ff3b30; font-weight: 700; }
+
+        .result-actions {
+            padding: 12px 16px; border-top: 1px solid #f2f2f7;
+            display: flex; gap: 8px;
+        }
+        .result-actions button {
+            flex: 1; background: #f2f2f7; color: #007aff; border: none;
+            border-radius: 10px; font-size: 13px; font-weight: 600;
+            padding: 10px; cursor: pointer;
+        }
+        .result-actions button:active { background: #e5e5ea; }
+
+        .excess-banner {
+            background: #ffebeb; color: #c00;
+            padding: 10px 16px; font-size: 13px; font-weight: 600;
+            border-bottom: 1px solid #f2f2f7; line-height: 1.4;
+        }
+
+        .hist-section {
+            background: #fff; border-radius: 16px; padding: 14px;
+            margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .hist-title {
+            font-size: 14px; font-weight: 700; color: #1c1c1e; margin-bottom: 8px;
+        }
+        .history-item {
+            padding: 10px 0; border-bottom: 1px solid #f2f2f7;
+            font-size: 13px; line-height: 1.5;
+            display: flex; gap: 10px; align-items: flex-start;
+        }
+        .history-item:last-child { border-bottom: none; }
+        .history-item .h-content { flex: 1; }
+        .history-item .h-check { flex-shrink: 0; padding-top: 2px; }
+        .history-item .h-check input {
+            width: 20px; height: 20px; accent-color: #007aff; cursor: pointer;
+        }
+        .history-item .h-date { color: #8e8e93; font-size: 11px; margin-bottom: 2px; }
+        .history-item .h-title-text { font-weight: 600; font-size: 14px; margin-bottom: 2px; }
+        .history-item .h-main { font-weight: 700; color: #007aff; margin-top: 4px; }
+        .history-item .h-row { color: #8e8e93; font-size: 12px; }
+        .history-item .h-badge {
+            display: inline-block; background: #ff3b30; color: #fff;
+            font-size: 10px; font-weight: 700; padding: 2px 8px;
+            border-radius: 8px; margin-top: 4px; text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .empty { text-align: center; color: #8e8e93; padding: 16px 0; font-size: 13px; }
+
+        .hist-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .hist-actions button {
+            flex: 1; background: #f2f2f7; color: #1c1c1e; border: none;
+            border-radius: 10px; font-size: 13px; font-weight: 600;
+            padding: 10px; cursor: pointer;
+        }
+        .hist-actions button.primary { background: #007aff; color: #fff; }
+        .hist-actions button:active { opacity: 0.85; }
+
+        .plan-group {
+            background: #f9f9fb; border-radius: 12px; padding: 12px;
+            margin-bottom: 10px;
+        }
+        .plan-group-title {
+            font-size: 14px; font-weight: 700; margin-bottom: 8px;
+            color: #1c1c1e;
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 8px;
+        }
+        .plan-group-title .pg-name { flex: 1; }
+        .btn-del-mini {
+            background: #ffebeb; color: #c00; border: none;
+            border-radius: 8px; font-size: 12px; font-weight: 700;
+            padding: 6px 10px; cursor: pointer; flex-shrink: 0;
+        }
+        .btn-del-mini:active { background: #ffd6d6; }
+        .plan-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 6px 0;
+        }
+        .plan-row label {
+            font-size: 13px; flex: 1; color: #3a3a3c;
+        }
+        .plan-row input, .plan-row select {
+            width: 80px; padding: 8px 10px;
+            border: 1.5px solid #d1d1d6; border-radius: 8px;
+            font-size: 15px; text-align: right; background: #fff;
+            color: #1c1c1e; outline: none; font-weight: 600;
+            -webkit-appearance: none; appearance: none;
+        }
+        .plan-row input[type="text"] { text-align: left; text-align-last: left; width: 150px; }
+        .plan-row select { text-align: left; text-align-last: left; width: 120px; }
+        .plan-row input:focus, .plan-row select:focus { border-color: #007aff; }
+        .plan-row .plan-unit {
+            font-size: 12px; color: #8e8e93; margin-left: 6px; min-width: 20px;
+        }
+        .plan-note {
+            font-size: 11px; color: #8e8e93; margin-top: 6px;
+            padding: 6px 8px; background: #fff8e6; border-radius: 6px;
+            line-height: 1.4;
+        }
+
+        .checkbox-row {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 0;
+        }
+        .checkbox-row input[type="checkbox"] {
+            width: 20px; height: 20px; accent-color: #007aff; cursor: pointer;
+        }
+        .checkbox-row label {
+            font-size: 14px; flex: 1; cursor: pointer;
+        }
+
+        .toast {
+            position: fixed; bottom: 90px; left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(28,28,30,0.95); color: #fff;
+            padding: 12px 20px; border-radius: 12px;
+            font-size: 14px; font-weight: 600; opacity: 0;
+            pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+            z-index: 1000; white-space: nowrap;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        .install-hint {
+            display: none; background: #fff3cd; color: #856404;
+            padding: 10px 14px; border-radius: 12px;
+            font-size: 12px; margin-bottom: 12px; line-height: 1.4;
+        }
+        .install-hint.show { display: block; }
+
+        .pf-warning {
+            display: none; background: #fff3cd; color: #856404;
+            padding: 12px 14px; border-radius: 10px;
+            font-size: 13px; margin-bottom: 10px; line-height: 1.4;
+        }
+        .pf-warning.show { display: block; }
+
+        @media (prefers-color-scheme: dark) {
+            html, body { background: #000; color: #f2f2f7; }
+            .app-header { background: rgba(28,28,30,0.92); border-color: #2c2c2e; }
+            .menu-btn { background: #2c2c2e; color: #0a84ff; }
+            .menu-btn:active { background: #3a3a3c; }
+            .menu-panel { background: #1c1c1e; }
+            .menu-header { border-color: #2c2c2e; }
+            .menu-item { color: #f2f2f7; }
+            .menu-item:active { background: #2c2c2e; }
+            .menu-item.active { background: #0a2540; color: #0a84ff; }
+            .card, .result, .hist-section { background: #1c1c1e; }
+            .card-title { color: #8e8e93; }
+            .fmt-item { background: #2c2c2e; }
+            .fmt-item.selected { background: #0a2540; border-color: #0a84ff; }
+            .fmt-item.selected .fmt-name,
+            .fmt-item.selected .fmt-loss { color: #0a84ff; }
+            .fmt-item.selected .fmt-sub { color: #4a9eff; }
+            .row { border-color: #2c2c2e; }
+            .row input, .row select { background: #2c2c2e; border-color: #3a3a3c; color: #f2f2f7; }
+            .row input:focus, .row select:focus { border-color: #0a84ff; background: #1c1c1e; }
+            .row input:disabled { background: #2c2c2e; color: #8e8e93; }
+            .rect-row { border-color: #2c2c2e; }
+            .slider { background: #3a3a3c; }
+            .sticky-calc { background: linear-gradient(to top, #000 60%, rgba(0,0,0,0)); }
+            .btn-secondary, .hist-actions button { background: #2c2c2e; color: #0a84ff; }
+            .btn-secondary:active, .hist-actions button:active { background: #3a3a3c; }
+            .btn-danger { background: #3a0a0a; color: #ff6b6b; }
+            .btn-danger:active { background: #4a0f0f; }
+            .btn-del-mini { background: #3a0a0a; color: #ff6b6b; }
+            .btn-del-mini:active { background: #4a0f0f; }
+            .hist-actions button.primary { background: #0a84ff; color: #fff; }
+            .loss-table th { color: #8e8e93; border-color: #2c2c2e; }
+            .loss-table td { border-color: #2c2c2e; }
+            .loss-table td.name { color: #f2f2f7; }
+            .loss-table td.m2 { color: #f2f2f7; }
+            .loss-table tr.total td.name, .loss-table tr.total td.m2 { color: #0a84ff; }
+            .loss-table tr.total td { border-color: #0a84ff; }
+            .result-meta { border-color: #2c2c2e; color: #8e8e93; }
+            .result-meta b { color: #f2f2f7; }
+            .result-actions { border-color: #2c2c2e; }
+            .result-actions button { background: #2c2c2e; color: #0a84ff; }
+            .result-actions button:active { background: #3a3a3c; }
+            .excess-banner { background: #3a0a0a; color: #ff6b6b; border-color: #2c2c2e; }
+            .hist-title { color: #f2f2f7; }
+            .history-item { border-color: #2c2c2e; }
+            .history-item .h-main { color: #0a84ff; }
+            .install-hint { background: #3a2e00; color: #ffd60a; }
+            .pf-warning { background: #3a2e00; color: #ffd60a; }
+            .result-hero { background: linear-gradient(135deg, #0a84ff, #0056cc); }
+            .result-hero.warn { background: linear-gradient(135deg, #ff9500, #ff6b00); }
+            .plan-group { background: #2c2c2e; }
+            .plan-group-title { color: #f2f2f7; }
+            .plan-row label { color: #d1d1d6; }
+            .plan-row input, .plan-row select { background: #1c1c1e; border-color: #3a3a3c; color: #f2f2f7; }
+            .plan-row input:focus, .plan-row select:focus { border-color: #0a84ff; }
+            .plan-note { background: #3a2e00; color: #ffd60a; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-header">
+    <button class="menu-btn" onclick="toggleMenu()" aria-label="Меню">☰</button>
+    <div class="header-title" id="headerTitle">Плитка</div>
+    <div class="header-spacer"></div>
+</div>
+
+<div class="menu-overlay" id="menuOverlay" onclick="closeMenu()"></div>
+<div class="menu-panel" id="menuPanel">
+    <div class="menu-header">Техпотери</div>
+    <div class="menu-item active" data-screen="tile" onclick="navigate('tile')">
+        <span class="mi-icon">📐</span><span>Плитка</span>
+    </div>
+    <div class="menu-item" data-screen="pf" onclick="navigate('pf')">
+        <span class="mi-icon">🧱</span><span>Полуфабрикат</span>
+    </div>
+    <div class="menu-item" data-screen="verify" onclick="navigate('verify')">
+        <span class="mi-icon">✅</span><span>Факт</span>
+    </div>
+    <div class="menu-item" data-screen="history" onclick="navigate('history')">
+        <span class="mi-icon">🕘</span><span>История</span>
+    </div>
+    <div class="menu-item" data-screen="report" onclick="navigate('report')">
+        <span class="mi-icon">📊</span><span>Отчёт</span>
+    </div>
+    <div class="menu-item" data-screen="settings" onclick="navigate('settings')">
+        <span class="mi-icon">⚙️</span><span>Настройки</span>
+    </div>
+</div>
+
+<div class="container">
+
+<div class="install-hint" id="installHint">
+    💡 Установить: <b>Поделиться</b> → <b>«На экран "Домой"»</b>
+</div>
+
+<!-- ===================== ЭКРАН: ПЛИТКА ===================== -->
+<div class="screen active" id="screen-tile">
+    <div class="card">
+        <div class="card-title">Формат</div>
+        <div class="fmt-grid" id="formatList"></div>
+        <div class="rect-row" onclick="togglePolir()">
+            <div>
+                <div class="rect-label">Подполированная</div>
+                <div class="hint">Только для форматов с подполированной версией</div>
+            </div>
+            <label class="switch" onclick="event.stopPropagation()">
+                <input type="checkbox" id="polirToggle" onchange="onPolirChange()">
+                <span class="slider"></span>
+            </label>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title">Параметры</div>
+        <div class="row">
+            <label>Вид продукции</label>
+            <input type="text" id="product" placeholder="Название / рисунок">
+        </div>
+        <div class="row">
+            <label>Линия</label>
+            <select id="line" onchange="onTileLineChange()">
+                <option value="2550">2550</option>
+                <option value="2500">2500</option>
+                <option value="FMS 2950">FMS 2950</option>
+                <option value="FMP 2950">FMP 2950</option>
+                <option value="BMR EVEREST">BMR EVEREST</option>
+            </select>
+        </div>
+        <div class="row">
+            <label>Годная плитка</label>
+            <input type="number" id="good" value="1000" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label>Потери конвейера</label>
+            <input type="number" id="conv" value="1" inputmode="decimal" step="any">
+            <span class="unit">%</span>
+        </div>
+    </div>
+    <div class="result" id="result">
+        <div class="result-hero">
+            <div class="hero-label">Требуется загрузить</div>
+            <div class="hero-value" id="req-m2">—</div>
+            <div class="hero-sub" id="req-pcs">—</div>
+        </div>
+        <div class="result-meta"><span id="r-meta">—</span></div>
+        <table class="loss-table">
+            <thead>
+                <tr><th>Вид потерь</th><th class="num">м²</th><th class="num">%</th><th class="num">шт</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="name">НК</td><td class="num m2" id="r-nk-m2">—</td><td class="num pct" id="r-nk-pct">—</td><td class="num pcs" id="r-nk-pcs">—</td></tr>
+                <tr><td class="name">Бой</td><td class="num m2" id="r-boy-m2">—</td><td class="num pct" id="r-boy-pct">—</td><td class="num pcs" id="r-boy-pcs">—</td></tr>
+                <tr><td class="name">Конвейер</td><td class="num m2" id="r-conv-m2">—</td><td class="num pct" id="r-conv-pct">—</td><td class="num pcs" id="r-conv-pcs">—</td></tr>
+                <tr class="total"><td class="name">Итого потерь</td><td class="num m2" id="r-loss-m2">—</td><td class="num pct" id="r-loss-pct">—</td><td class="num pcs" id="r-loss-pcs">—</td></tr>
+            </tbody>
+        </table>
+        <div class="result-actions">
+            <button onclick="copyResult()">📋 Копировать</button>
+            <button onclick="showReport()">📄 Отчёт</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ЭКРАН: ПФ ===================== -->
+<div class="screen" id="screen-pf">
+    <div class="card">
+        <div class="card-title">Формат полуфабриката</div>
+        <div id="pfWarning" class="pf-warning"></div>
+        <div class="fmt-grid" id="pfFormatList"></div>
+    </div>
+    <div class="card">
+        <div class="card-title">Параметры загрузки</div>
+        <div class="row">
+            <label>Вид продукции</label>
+            <input type="text" id="pf-product" placeholder="Название / рисунок">
+        </div>
+        <div class="row">
+            <label>Линия</label>
+            <select id="pf-line">
+                <option value="2550">2550</option>
+                <option value="2500">2500</option>
+                <option value="FMS 2950">FMS 2950</option>
+                <option value="FMP 2950">FMP 2950</option>
+                <option value="BMR EVEREST">BMR EVEREST</option>
+            </select>
+        </div>
+        <div class="row">
+            <label>Загружено ПФ</label>
+            <input type="number" id="pf-loaded" value="1000" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label id="pf-conv-label">Конвейер</label>
+            <input type="number" id="pf-conv" value="0" inputmode="decimal" step="any">
+            <span class="unit" id="pf-conv-unit">%</span>
+        </div>
+    </div>
+    <div class="result" id="pf-result">
+        <div class="result-hero">
+            <div class="hero-label">Годный ПФ</div>
+            <div class="hero-value" id="pf-good-m2">—</div>
+            <div class="hero-sub" id="pf-good-pcs">—</div>
+        </div>
+        <div class="result-meta"><span id="pf-meta">—</span></div>
+        <table class="loss-table">
+            <thead>
+                <tr><th>Вид потерь</th><th class="num">м²</th><th class="num">%</th><th class="num">шт</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="name">Бой ПФ</td><td class="num m2" id="pf-boy-m2">—</td><td class="num pct" id="pf-boy-pct">—</td><td class="num pcs" id="pf-boy-pcs">—</td></tr>
+                <tr><td class="name">Конвейер</td><td class="num m2" id="pf-conv-m2">—</td><td class="num pct" id="pf-conv-pct">—</td><td class="num pcs" id="pf-conv-pcs">—</td></tr>
+                <tr class="total"><td class="name">Итого потерь</td><td class="num m2" id="pf-loss-m2">—</td><td class="num pct" id="pf-loss-pct">—</td><td class="num pcs" id="pf-loss-pcs">—</td></tr>
+            </tbody>
+        </table>
+        <div class="result-actions">
+            <button onclick="copyPFResult()">📋 Копировать</button>
+            <button onclick="showPFReport()">📄 Отчёт</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ЭКРАН: ФАКТ ===================== -->
+<div class="screen" id="screen-verify">
+    <div class="card">
+        <div class="card-title">Формат</div>
+        <div class="fmt-grid" id="verifyFormatList"></div>
+        <div class="rect-row" onclick="toggleVerifyPolir()">
+            <div>
+                <div class="rect-label">Подполированная</div>
+                <div class="hint">Только для форматов с подполированной версией · влияет на план</div>
+            </div>
+            <label class="switch" onclick="event.stopPropagation()">
+                <input type="checkbox" id="verifyPolirToggle" onchange="onVerifyPolirChange()">
+                <span class="slider"></span>
+            </label>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title">Параметры</div>
+        <div class="row">
+            <label>Вид продукции</label>
+            <input type="text" id="verify-product" placeholder="Название / рисунок">
+        </div>
+        <div class="row">
+            <label>Линия</label>
+            <select id="verify-line">
+                <option value="2550">2550</option>
+                <option value="2500">2500</option>
+                <option value="FMS 2950">FMS 2950</option>
+                <option value="FMP 2950">FMP 2950</option>
+                <option value="BMR EVEREST">BMR EVEREST</option>
+            </select>
+        </div>
+        <div class="row">
+            <label>Всего рассортировано</label>
+            <input type="number" id="verify-total" value="1000" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label>НК</label>
+            <input type="number" id="verify-nk" value="60" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label>Бой</label>
+            <input type="number" id="verify-boy" value="25" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label>Допуск сравнения</label>
+            <input type="number" id="verify-tol" value="0.5" inputmode="decimal" step="any">
+            <span class="unit">%</span>
+        </div>
+    </div>
+    <div class="result" id="verify-result">
+        <div class="result-hero" id="verify-hero">
+            <div class="hero-label">Годная</div>
+            <div class="hero-value" id="verify-good-m2">—</div>
+            <div class="hero-sub" id="verify-good-pcs">—</div>
+        </div>
+        <div id="verify-excess-banner"></div>
+        <div class="result-meta"><span id="verify-meta">—</span></div>
+        <table class="loss-table">
+            <thead>
+                <tr><th>Вид потерь</th><th class="num">м²</th><th class="num">%</th><th class="num">План</th></tr>
+            </thead>
+            <tbody>
+                <tr id="verify-nk-row"><td class="name">НК</td><td class="num m2" id="verify-nk-m2">—</td><td class="num pct" id="verify-nk-pct">—</td><td class="num pcs" id="verify-nk-plan">—</td></tr>
+                <tr id="verify-boy-row"><td class="name">Бой</td><td class="num m2" id="verify-boy-m2">—</td><td class="num pct" id="verify-boy-pct">—</td><td class="num pcs" id="verify-boy-plan">—</td></tr>
+                <tr class="total"><td class="name">Итого потерь</td><td class="num m2" id="verify-loss-m2">—</td><td class="num pct" id="verify-loss-pct">—</td><td class="num pcs" id="verify-loss-plan">—</td></tr>
+            </tbody>
+        </table>
+        <div class="result-actions">
+            <button onclick="copyVerifyResult()">📋 Копировать</button>
+            <button onclick="showVerifyReport()">📄 Отчёт</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ЭКРАН: ИСТОРИЯ ===================== -->
+<div class="screen" id="screen-history">
+    <div class="hist-section">
+        <div class="hist-title">📐 Плитка</div>
+        <div id="hist-tile"><div class="empty">Пока пусто</div></div>
+        <div class="hist-actions">
+            <button onclick="clearHistory('tile')">Очистить</button>
+        </div>
+    </div>
+    <div class="hist-section">
+        <div class="hist-title">✅ Факт</div>
+        <div id="hist-verify"><div class="empty">Пока пусто</div></div>
+        <div class="hist-actions">
+            <button onclick="clearHistory('verify')">Очистить</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ЭКРАН: ОТЧЁТ ===================== -->
+<div class="screen" id="screen-report">
+    <div class="hist-section">
+        <div class="hist-title">📐 Плитка — отметьте для отчёта</div>
+        <div id="rep-tile"><div class="empty">Пока пусто</div></div>
+    </div>
+    <div class="hist-section">
+        <div class="hist-title">✅ Факт — отметьте для отчёта</div>
+        <div id="rep-verify"><div class="empty">Пока пусто</div></div>
+    </div>
+    <div class="hist-section">
+        <div class="hist-actions">
+            <button onclick="resetReportSelection()">Сбросить выбор</button>
+            <button class="primary" onclick="buildShiftReport()">📊 Сформировать отчёт</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ЭКРАН: НАСТРОЙКИ ===================== -->
+<div class="screen" id="screen-settings">
+    <div class="card">
+        <div class="card-title">Плановые потери — плитка</div>
+        <div class="plan-note">
+            ⚠ Для линий <b>2550</b> и <b>2500</b> конвейер всегда <b>0.2%</b> — значение ниже игнорируется на этих линиях.
+        </div>
+        <div id="settings-tile" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">➕ Добавить формат плитки</div>
+        <div class="plan-row"><label>Название</label><input type="text" id="new_tile_name" placeholder="800 × 800"></div>
+        <div class="plan-row"><label>Ширина</label><input type="number" step="any" id="new_tile_w"><span class="plan-unit">мм</span></div>
+        <div class="plan-row"><label>Высота</label><input type="number" step="any" id="new_tile_h"><span class="plan-unit">мм</span></div>
+        <div class="plan-row"><label>НК</label><input type="number" step="any" id="new_tile_nk" value="5"><span class="plan-unit">%</span></div>
+        <div class="plan-row"><label>Бой</label><input type="number" step="any" id="new_tile_boy" value="2"><span class="plan-unit">%</span></div>
+        <div class="checkbox-row">
+            <input type="checkbox" id="new_tile_has_polir" onchange="toggleNewPolirFields()">
+            <label for="new_tile_has_polir">Имеет подполированную версию</label>
+        </div>
+        <div id="new_polir_fields" style="display:none;">
+            <div class="plan-row"><label>НК подполированная</label><input type="number" step="any" id="new_tile_polirNk" value="9.5"><span class="plan-unit">%</span></div>
+            <div class="plan-row"><label>Бой подполированная</label><input type="number" step="any" id="new_tile_polirBoy" value="3"><span class="plan-unit">%</span></div>
+        </div>
+        <div class="plan-row"><label>Конвейер</label><input type="number" step="any" id="new_tile_conv" value="1"><span class="plan-unit">%</span></div>
+        <button class="btn-secondary" onclick="addTileFormat()" style="margin-top:12px;">➕ Добавить формат</button>
+    </div>
+
+    <div class="card">
+        <div class="card-title">Плановые потери — полуфабрикат</div>
+        <div id="settings-pf"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">➕ Добавить формат ПФ</div>
+        <div class="plan-row"><label>Название</label><input type="text" id="new_pf_name" placeholder="800 × 800"></div>
+        <div class="plan-row"><label>Ширина</label><input type="number" step="any" id="new_pf_w"><span class="plan-unit">мм</span></div>
+        <div class="plan-row"><label>Высота</label><input type="number" step="any" id="new_pf_h"><span class="plan-unit">мм</span></div>
+        <div class="plan-row"><label>Бой ПФ</label><input type="number" step="any" id="new_pf_boy" value="2.5"><span class="plan-unit">%</span></div>
+        <div class="plan-row"><label>Тип конвейера</label>
+            <select id="new_pf_convMode">
+                <option value="percent">Процент</option>
+                <option value="m2">Метраж (м²)</option>
+            </select>
+        </div>
+        <div class="plan-row"><label>Значение конвейера</label><input type="number" step="any" id="new_pf_convValue" value="0.2"><span class="plan-unit">/ %</span></div>
+        <div style="font-size:12px;color:#8e8e93;margin-top:8px;margin-bottom:4px;">Линии, на которых доступен формат:</div>
+        <div class="checkbox-row"><input type="checkbox" id="new_pf_line_2550" checked><label for="new_pf_line_2550">2550</label></div>
+        <div class="checkbox-row"><input type="checkbox" id="new_pf_line_fms"><label for="new_pf_line_fms">FMS 2950</label></div>
+        <div class="checkbox-row"><input type="checkbox" id="new_pf_line_fmp"><label for="new_pf_line_fmp">FMP 2950</label></div>
+        <button class="btn-secondary" onclick="addPFFormat()" style="margin-top:12px;">➕ Добавить формат ПФ</button>
+    </div>
+
+    <div class="card">
+        <button class="btn" onclick="saveSettings()">💾 Сохранить</button>
+        <button class="btn-danger" onclick="resetSettings()">↺ Сбросить к заводским</button>
+    </div>
+</div>
+
+</div>
+
+<div class="sticky-calc show" id="stickyCalc">
+    <button class="btn" id="calcBtn" onclick="runCalc()">Рассчитать плитку</button>
+</div>
+
+<div class="toast" id="toast">Скопировано</div>
+
+<script>
+// =========================================================
+// ЗАВОДСКИЕ МОДЕЛИ
+// =========================================================
+const BASE_FORMATS = [
+    { id: '298x298_gl',   name: '298 × 298', sub: 'глазурованная',   w: 298,  h: 298, needsPolir: false, nk: 3.3,  boy: 1.8, conv: 1.0 },
+    { id: '298x298_ungl', name: '298 × 298', sub: 'неглазурованная', w: 298,  h: 298, needsPolir: false, nk: 2.2,  boy: 1.8, conv: 1.0 },
+    { id: '394x394',      name: '394 × 394', sub: '',                w: 394,  h: 394, needsPolir: false, nk: 3.5,  boy: 2.5, conv: 1.0 },
+    { id: '600x300',      name: '600 × 300', sub: '',                w: 600,  h: 300, needsPolir: false, nk: 4.3,  boy: 2.4, conv: 1.0 },
+    { id: '600x600',      name: '600 × 600', sub: '',                w: 600,  h: 600, needsPolir: true,
+      rectNk: 6.45, rectBoy: 2.8, polirNk: 9.5, polirBoy: 3.0, conv: 1.0 },
+    { id: '1200x600',     name: '1200 × 600', sub: '',               w: 1200, h: 600, needsPolir: true,
+      rectNk: 6.45, rectBoy: 2.8, polirNk: 9.5, polirBoy: 3.0, conv: 1.0 }
+];
+
+const BASE_PF_FORMATS = [
+    { id: 'pf_245x65',   name: '245 × 65',   w: 245,  h: 65,  boy: 2.3, convMode: 'percent', convValue: 0.2 },
+    { id: 'pf_600x600',  name: '600 × 600',  w: 600,  h: 600, boy: 2.4, convMode: 'm2',      convValue: 0 },
+    { id: 'pf_1200x600', name: '1200 × 600', w: 1200, h: 600, boy: 3.6, convMode: 'm2',      convValue: 0 }
+];
+
+const BASE_PF_LINE_MAP = {
+    '2550':        ['pf_245x65'],
+    'FMS 2950':    ['pf_600x600', 'pf_1200x600'],
+    'FMP 2950':    ['pf_600x600', 'pf_1200x600'],
+    '2500':        [],
+    'BMR EVEREST': []
+};
+
+const FIXED_CONV_LINES = ['2550', '2500'];
+const FIXED_CONV_VALUE = 0.2;
+
+const SCREEN_TITLES = {
+    tile: 'Плитка', pf: 'Полуфабрикат', verify: 'Факт',
+    history: 'История', report: 'Отчёт', settings: 'Настройки'
+};
+
+let FORMATS = [];
+let PF_FORMATS = [];
+let PF_LINE_MAP = {};
+
+let selectedFormatId = null;
+let isPolir = false;
+let selectedPFFormatId = null;
+let selectedVerifyFormatId = null;
+let verifyIsPolir = false;
+let currentScreen = 'tile';
+let lastTileData = null;
+let lastPFData = null;
+let lastVerifyData = null;
+let selectedHistoryKeys = new Set();
+
+// =========================================================
+// ПРИМЕНЕНИЕ НАСТРОЕК И ПОЛЬЗОВАТЕЛЬСКИХ ФОРМАТОВ
+// =========================================================
+function loadPlans() {
+    let tilePlans = {}, pfPlans = {};
+    try { tilePlans = JSON.parse(localStorage.getItem('tile_plans') || '{}') || {}; } catch(e) {}
+    try { pfPlans = JSON.parse(localStorage.getItem('pf_plans') || '{}') || {}; } catch(e) {}
+    return { tilePlans, pfPlans };
+}
+
+function loadCustomFormats() {
+    let customTile = [], customPF = [], customPFLines = {};
+    try { customTile = JSON.parse(localStorage.getItem('custom_formats') || '[]') || []; } catch(e) {}
+    try { customPF = JSON.parse(localStorage.getItem('custom_pf_formats') || '[]') || []; } catch(e) {}
+    try { customPFLines = JSON.parse(localStorage.getItem('custom_pf_lines') || '{}') || {}; } catch(e) {}
+    if (!Array.isArray(customTile)) customTile = [];
+    if (!Array.isArray(customPF)) customPF = [];
+    return { customTile, customPF, customPFLines };
+}
+
+function applyPlans() {
+    const { tilePlans, pfPlans } = loadPlans();
+    const { customTile, customPF, customPFLines } = loadCustomFormats();
+
+    // Заводские + override из настроек
+    const baseTile = BASE_FORMATS.map(base => Object.assign({}, base, tilePlans[base.id] || {}));
+    // Пользовательские + override
+    const customTileResolved = customTile.map(cf => Object.assign({}, cf, tilePlans[cf.id] || {}));
+
+    FORMATS = baseTile.concat(customTileResolved);
+
+    // ПФ
+    const basePF = BASE_PF_FORMATS.map(base => Object.assign({}, base, pfPlans[base.id] || {}));
+    const customPFResolved = customPF.map(cf => Object.assign({}, cf, pfPlans[cf.id] || {}));
+    PF_FORMATS = basePF.concat(customPFResolved);
+
+    // Карта линий ПФ: заводская + пользовательские
+    PF_LINE_MAP = {};
+    Object.keys(BASE_PF_LINE_MAP).forEach(line => {
+        PF_LINE_MAP[line] = [...BASE_PF_LINE_MAP[line]];
+    });
+    // Добавить пользовательские привязки
+    Object.keys(customPFLines).forEach(line => {
+        if (!PF_LINE_MAP[line]) PF_LINE_MAP[line] = [];
+        customPFLines[line].forEach(fid => {
+            if (!PF_LINE_MAP[line].includes(fid)) PF_LINE_MAP[line].push(fid);
+        });
+    });
+}
+
+// =========================================================
+// КОНВЕЙЕР
+// =========================================================
+function isFixedConvLine(line) { return FIXED_CONV_LINES.includes(line); }
+function getEffectiveConv(fmt, line) {
+    if (isFixedConvLine(line)) return FIXED_CONV_VALUE;
+    return fmt.conv !== undefined ? fmt.conv : 1.0;
+}
+function updateConvField() {
+    const lineEl = document.getElementById('line');
+    const convEl = document.getElementById('conv');
+    if (!lineEl || !convEl) return;
+    const line = lineEl.value;
+    if (isFixedConvLine(line)) {
+        convEl.value = FIXED_CONV_VALUE;
+        convEl.disabled = true;
+    } else {
+        convEl.disabled = false;
+        const fmt = FORMATS.find(f => f.id === selectedFormatId);
+        if (fmt) convEl.value = (fmt.conv !== undefined ? fmt.conv : 1.0);
+        else convEl.value = 1.0;
+    }
+}
+function onTileLineChange() { updateConvField(); saveInputs(); }
+
+// =========================================================
+// Меню
+// =========================================================
+function toggleMenu() {
+    const overlay = document.getElementById('menuOverlay');
+    const panel = document.getElementById('menuPanel');
+    if (panel.classList.contains('show')) closeMenu();
+    else { overlay.classList.add('show'); panel.classList.add('show'); }
+}
+function closeMenu() {
+    document.getElementById('menuOverlay').classList.remove('show');
+    document.getElementById('menuPanel').classList.remove('show');
+}
+function navigate(screen) {
+    closeMenu();
+    currentScreen = screen;
+    document.querySelectorAll('.menu-item').forEach(m => {
+        m.classList.toggle('active', m.dataset.screen === screen);
+    });
+    document.getElementById('headerTitle').textContent = SCREEN_TITLES[screen] || '';
+    document.querySelectorAll('.screen').forEach(s => {
+        s.classList.toggle('active', s.id === 'screen-' + screen);
+    });
+    const sticky = document.getElementById('stickyCalc');
+    const isCalcScreen = ['tile', 'pf', 'verify'].includes(screen);
+    sticky.classList.toggle('show', isCalcScreen);
+    if (screen === 'tile') document.getElementById('calcBtn').textContent = 'Рассчитать плитку';
+    else if (screen === 'pf') document.getElementById('calcBtn').textContent = 'Рассчитать ПФ';
+    else if (screen === 'verify') document.getElementById('calcBtn').textContent = 'Рассчитать факт';
+    if (screen === 'history') renderHistoryScreen();
+    if (screen === 'report') renderReportScreen();
+    if (screen === 'settings') renderSettingsScreen();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    vibrate(8);
+}
+function runCalc() {
+    vibrate(15);
+    if (currentScreen === 'tile') calc();
+    else if (currentScreen === 'pf') calcPF();
+    else if (currentScreen === 'verify') calcVerify();
+}
+
+// Свайп
+let touchStartX = 0, touchStartY = 0, touchMoved = false;
+const CALC_SCREENS = ['tile', 'pf', 'verify'];
+document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchMoved = false;
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1) return;
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dy > 20) touchMoved = true;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+    if (touchMoved || e.changedTouches.length !== 1) return;
+    if (!CALC_SCREENS.includes(currentScreen)) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) < 60) return;
+    if (Math.abs(dy) > Math.abs(dx)) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'button') return;
+    const idx = CALC_SCREENS.indexOf(currentScreen);
+    if (dx < 0 && idx < CALC_SCREENS.length - 1) navigate(CALC_SCREENS[idx + 1]);
+    if (dx > 0 && idx > 0) navigate(CALC_SCREENS[idx - 1]);
+}, { passive: true });
+
+// Утилиты
+function vibrate(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch(e) {} } }
+function showToast(text) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+async function copyText(text) {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        return true;
+    } catch(e) { return false; }
+}
+
+// =========================================================
+// ПЛИТКА
+// =========================================================
+function getLosses(fmt) {
+    if (fmt.needsPolir) {
+        return isPolir
+            ? { nk: fmt.polirNk, boy: fmt.polirBoy, label: 'подполированная' }
+            : { nk: fmt.rectNk,  boy: fmt.rectBoy,  label: 'ректифицированная' };
+    }
+    return { nk: fmt.nk, boy: fmt.boy, label: fmt.sub || '' };
+}
+function renderFormats() {
+    const container = document.getElementById('formatList');
+    if (!container) return;
+    container.innerHTML = FORMATS.map(fmt => {
+        const l = getLosses(fmt);
+        const sel = fmt.id === selectedFormatId ? ' selected' : '';
+        const subParts = [];
+        if (fmt.sub) subParts.push(fmt.sub);
+        if (fmt.needsPolir) subParts.push(l.label);
+        const subLine = subParts.length ? `<div class="fmt-sub">${subParts.join(' · ')}</div>` : '';
+        return `
+            <div class="fmt-item${sel}" onclick="selectFormat('${fmt.id}')">
+                <div><div class="fmt-name">${fmt.name}</div>${subLine}</div>
+                <div class="fmt-loss">НК <b>${l.nk}%</b> · Бой <b>${l.boy}%</b></div>
+            </div>
+        `;
+    }).join('');
+}
+function selectFormat(id) { selectedFormatId = id; vibrate(8); saveSelection(); renderFormats(); updateConvField(); }
+function togglePolir() { const cb = document.getElementById('polirToggle'); if (!cb) return; cb.checked = !cb.checked; onPolirChange(); }
+function onPolirChange() { const cb = document.getElementById('polirToggle'); if (!cb) return; isPolir = cb.checked; saveSelection(); renderFormats(); }
+
+function saveSelection() {
+    try { localStorage.setItem('tile_selection', JSON.stringify({ fmt: selectedFormatId, polir: isPolir })); } catch(e) {}
+}
+function loadSelection() {
+    const raw = localStorage.getItem('tile_selection');
+    if (!raw) return;
+    try {
+        const { fmt, polir } = JSON.parse(raw);
+        if (fmt && FORMATS.find(x => x.id === fmt)) selectedFormatId = fmt;
+        isPolir = !!polir;
+        const cb = document.getElementById('polirToggle');
+        if (cb) cb.checked = isPolir;
+    } catch(e) {}
+}
+const FIELDS = ['good', 'conv', 'line', 'product'];
+function saveInputs() {
+    try {
+        const data = {};
+        FIELDS.forEach(id => { const el = document.getElementById(id); if (el) data[id] = el.value; });
+        localStorage.setItem('tile_inputs', JSON.stringify(data));
+    } catch(e) {}
+}
+function loadInputs() {
+    const raw = localStorage.getItem('tile_inputs');
+    if (!raw) return;
+    try {
+        const data = JSON.parse(raw);
+        FIELDS.forEach(id => { const el = document.getElementById(id); if (el && data[id] !== undefined) el.value = data[id]; });
+    } catch(e) {}
+}
+FIELDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.addEventListener('input', saveInputs); el.addEventListener('change', saveInputs); }
+});
+
+function calc() {
+    try {
+        if (!selectedFormatId) { alert('Выберите формат плитки'); return; }
+        const fmt = FORMATS.find(f => f.id === selectedFormatId);
+        if (!fmt) return;
+        const line = document.getElementById('line').value;
+        const product = document.getElementById('product').value.trim();
+        const goodM2 = parseFloat(document.getElementById('good').value) || 0;
+        const conv = (parseFloat(document.getElementById('conv').value) || 0) / 100;
+        if (goodM2 <= 0) { alert('Введите количество годной плитки'); return; }
+        const l = getLosses(fmt);
+        const nk = l.nk / 100, boy = l.boy / 100;
+        const pTotal = nk + boy + conv;
+        if (pTotal >= 1) { alert('Сумма потерь не может быть ≥ 100%'); return; }
+
+        const tileArea = (fmt.w / 1000) * (fmt.h / 1000);
+        const reqTheorM2 = goodM2 / (1 - pTotal);
+        const reqPcs = Math.ceil(reqTheorM2 / tileArea);
+        const reqM2  = reqPcs * tileArea;
+        const goodPcs = Math.ceil(goodM2 / tileArea);
+
+        const lossNkPcs   = Math.floor(reqPcs * nk);
+        const lossBoyPcs  = Math.floor(reqPcs * boy);
+        const lossConvPcs = Math.floor(reqPcs * conv);
+        const lossTotalPcs = reqPcs - goodPcs;
+
+        const lossNkM2    = lossNkPcs   * tileArea;
+        const lossBoyM2   = lossBoyPcs  * tileArea;
+        const lossConvM2  = lossConvPcs * tileArea;
+        const lossTotalM2 = lossTotalPcs * tileArea;
+
+        const factNkPct    = reqM2 > 0 ? (lossNkM2    / reqM2) * 100 : 0;
+        const factBoyPct   = reqM2 > 0 ? (lossBoyM2   / reqM2) * 100 : 0;
+        const factConvPct  = reqM2 > 0 ? (lossConvM2  / reqM2) * 100 : 0;
+        const factTotalPct = reqM2 > 0 ? (lossTotalM2 / reqM2) * 100 : 0;
+
+        document.getElementById('req-m2').textContent = reqM2.toFixed(2) + ' м²';
+        document.getElementById('req-pcs').textContent = `${reqPcs} шт`;
+
+        const fmtLabel = `${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}` + (fmt.needsPolir ? ' · ' + l.label : '');
+        document.getElementById('r-meta').innerHTML =
+            `Линия: <b>${line}</b> · Вид: <b>${product || '—'}</b> · Формат: <b>${fmtLabel}</b> · Годная: <b>${goodM2.toFixed(2)} м² (${goodPcs} шт)</b>`;
+
+        document.getElementById('r-nk-m2').textContent = lossNkM2.toFixed(2);
+        document.getElementById('r-nk-pct').textContent = factNkPct.toFixed(2) + '%';
+        document.getElementById('r-nk-pcs').textContent = lossNkPcs + ' шт';
+        document.getElementById('r-boy-m2').textContent = lossBoyM2.toFixed(2);
+        document.getElementById('r-boy-pct').textContent = factBoyPct.toFixed(2) + '%';
+        document.getElementById('r-boy-pcs').textContent = lossBoyPcs + ' шт';
+        document.getElementById('r-conv-m2').textContent = lossConvM2.toFixed(2);
+        document.getElementById('r-conv-pct').textContent = factConvPct.toFixed(2) + '%';
+        document.getElementById('r-conv-pcs').textContent = lossConvPcs + ' шт';
+        document.getElementById('r-loss-m2').textContent = lossTotalM2.toFixed(2);
+        document.getElementById('r-loss-pct').textContent = factTotalPct.toFixed(2) + '%';
+        document.getElementById('r-loss-pcs').textContent = lossTotalPcs + ' шт';
+
+        document.getElementById('result').classList.add('show');
+        lastTileData = {
+            line, product, fmtLabel, fmtName: fmt.name,
+            goodM2, goodPcs, reqM2, reqPcs,
+            lossNkM2, lossNkPcs, factNkPct,
+            lossBoyM2, lossBoyPcs, factBoyPct,
+            lossConvM2, lossConvPcs, factConvPct,
+            lossTotalM2, lossTotalPcs, factTotalPct,
+            date: new Date().toLocaleString('ru-RU')
+        };
+        saveToHistory(lastTileData);
+        document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch(err) { alert('Ошибка расчёта: ' + err.message); console.error(err); }
+}
+
+function buildTileReport(d) {
+    const lines = [
+        `Линия: ${d.line}`, `Формат: ${d.fmtLabel}`, `Вид продукции: ${d.product || '—'}`,
+        `Всего рассортировано: ${d.reqM2.toFixed(2)} м²`,
+        `Годная: ${d.goodM2.toFixed(2)} м²`
+    ];
+    if (d.line !== 'BMR EVEREST') {
+        lines.push(`НК: ${d.factNkPct.toFixed(2)}%`);
+        lines.push(`Бой: ${d.factBoyPct.toFixed(2)}%`);
+        lines.push(`Итого потерь: ${d.factTotalPct.toFixed(2)}% (${d.lossTotalM2.toFixed(2)} м²)`);
+    }
+    lines.push(`Дата: ${d.date}`);
+    return lines.join('\n');
+}
+
+async function copyResult() { if (!lastTileData) return; const ok = await copyText(buildTileReport(lastTileData)); showToast(ok ? 'Скопировано' : 'Не удалось'); vibrate(10); }
+async function showReport() { if (!lastTileData) return; const text = buildTileReport(lastTileData); const ok = await copyText(text); if (ok) showToast('Отчёт скопирован'); else alert(text); vibrate(10); }
+function saveToHistory(entry) {
+    try {
+        let hist = [];
+        try { hist = JSON.parse(localStorage.getItem('tile_history') || '[]'); } catch(e) {}
+        if (!Array.isArray(hist)) hist = [];
+        hist.unshift(entry);
+        if (hist.length > 20) hist = hist.slice(0, 20);
+        localStorage.setItem('tile_history', JSON.stringify(hist));
+    } catch(err) { console.error(err); }
+}
+
+// =========================================================
+// ПФ
+// =========================================================
+function getAllowedPFFormats(line) {
+    const ids = PF_LINE_MAP[line] || [];
+    return PF_FORMATS.filter(f => ids.includes(f.id));
+}
+function renderPFFormats() {
+    const container = document.getElementById('pfFormatList');
+    const warning = document.getElementById('pfWarning');
+    if (!container) return;
+    const line = document.getElementById('pf-line')?.value || '2550';
+    const allowed = getAllowedPFFormats(line);
+    if (allowed.length === 0) {
+        container.innerHTML = '';
+        if (warning) { warning.textContent = `Для линии ${line} расчёт полуфабриката не предусмотрен.`; warning.classList.add('show'); }
+        selectedPFFormatId = null;
+        return;
+    }
+    if (warning) warning.classList.remove('show');
+    if (selectedPFFormatId && !allowed.find(f => f.id === selectedPFFormatId)) selectedPFFormatId = null;
+    container.innerHTML = allowed.map(fmt => {
+        const sel = fmt.id === selectedPFFormatId ? ' selected' : '';
+        const convLabel = fmt.convMode === 'percent' ? `Конв. ${fmt.convValue}%` : 'Конв. вручную (м²)';
+        return `<div class="fmt-item${sel}" onclick="selectPFFormat('${fmt.id}')">
+            <div><div class="fmt-name">${fmt.name}</div></div>
+            <div class="fmt-loss">Бой ПФ <b>${fmt.boy}%</b><br>${convLabel}</div>
+        </div>`;
+    }).join('');
+}
+function selectPFFormat(id) {
+    try {
+        selectedPFFormatId = id; vibrate(8);
+        const fmt = PF_FORMATS.find(f => f.id === id);
+        if (!fmt) return;
+        const convLabel = document.getElementById('pf-conv-label');
+        const convUnit = document.getElementById('pf-conv-unit');
+        const convInput = document.getElementById('pf-conv');
+        if (convLabel && convUnit && convInput) {
+            if (fmt.convMode === 'percent') {
+                convLabel.textContent = 'Конвейер'; convUnit.textContent = '%';
+                convInput.value = fmt.convValue; convInput.disabled = true;
+            } else {
+                convLabel.textContent = 'Конвейер (м²)'; convUnit.textContent = 'м²';
+                convInput.value = 0; convInput.disabled = false;
+            }
+        }
+        try { localStorage.setItem('pf_selection', JSON.stringify({ fmt: id })); } catch(e) {}
+        renderPFFormats();
+    } catch(err) { console.error(err); }
+}
+function loadPFSelection() {
+    const raw = localStorage.getItem('pf_selection');
+    if (!raw) return;
+    try {
+        const { fmt } = JSON.parse(raw);
+        if (fmt && PF_FORMATS.find(x => x.id === fmt)) selectedPFFormatId = fmt;
+    } catch(e) {}
+}
+const PF_FIELDS = ['pf-loaded', 'pf-conv', 'pf-line', 'pf-product'];
+PF_FIELDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const save = () => {
+        try {
+            const data = JSON.parse(localStorage.getItem('pf_inputs') || '{}');
+            data[id] = el.value;
+            localStorage.setItem('pf_inputs', JSON.stringify(data));
+        } catch(e) {}
+    };
+    el.addEventListener('input', save); el.addEventListener('change', save);
+});
+function loadPFInputs() {
+    const raw = localStorage.getItem('pf_inputs');
+    if (!raw) return;
+    try {
+        const data = JSON.parse(raw);
+        PF_FIELDS.forEach(id => { const el = document.getElementById(id); if (el && data[id] !== undefined) el.value = data[id]; });
+    } catch(e) {}
+}
+function onPFLineChange() {
+    const line = document.getElementById('pf-line').value;
+    const allowed = getAllowedPFFormats(line);
+    if (allowed.length === 1) selectPFFormat(allowed[0].id);
+    else { selectedPFFormatId = null; renderPFFormats(); }
+}
+function calcPF() {
+    try {
+        const line = document.getElementById('pf-line').value;
+        const allowed = getAllowedPFFormats(line);
+        if (allowed.length === 0) { alert(`Для линии ${line} расчёт полуфабриката не предусмотрен`); return; }
+        if (!selectedPFFormatId) { alert('Выберите формат полуфабриката'); return; }
+        const fmt = PF_FORMATS.find(f => f.id === selectedPFFormatId);
+        if (!fmt) return;
+        const product = document.getElementById('pf-product').value.trim();
+        const loadedM2 = parseFloat(document.getElementById('pf-loaded').value) || 0;
+        if (loadedM2 <= 0) { alert('Введите количество загруженного ПФ'); return; }
+
+        const tileArea = (fmt.w / 1000) * (fmt.h / 1000);
+        const loadedPcs = Math.round(loadedM2 / tileArea);
+        const loadedActualM2 = loadedPcs * tileArea;
+
+        const boyFrac = fmt.boy / 100;
+        const boyPcs = Math.floor(loadedPcs * boyFrac);
+        const boyM2 = boyPcs * tileArea;
+
+        let convPcs, convM2, convInputDesc;
+        if (fmt.convMode === 'percent') {
+            const convFrac = fmt.convValue / 100;
+            convPcs = Math.floor(loadedPcs * convFrac);
+            convM2 = convPcs * tileArea;
+            convInputDesc = `${fmt.convValue}%`;
+        } else {
+            const convInputM2 = parseFloat(document.getElementById('pf-conv').value) || 0;
+            convPcs = Math.floor(convInputM2 / tileArea);
+            convM2 = convPcs * tileArea;
+            convInputDesc = `${convInputM2.toFixed(2)} м² введено`;
+        }
+
+        const goodPcs = loadedPcs - boyPcs - convPcs;
+        const goodM2 = goodPcs * tileArea;
+        const lossTotalPcs = boyPcs + convPcs;
+        const lossTotalM2 = lossTotalPcs * tileArea;
+
+        const factBoyPct   = loadedActualM2 > 0 ? (boyM2   / loadedActualM2) * 100 : 0;
+        const factConvPct  = loadedActualM2 > 0 ? (convM2  / loadedActualM2) * 100 : 0;
+        const factTotalPct = loadedActualM2 > 0 ? (lossTotalM2 / loadedActualM2) * 100 : 0;
+
+        document.getElementById('pf-good-m2').textContent = goodM2.toFixed(2) + ' м²';
+        document.getElementById('pf-good-pcs').textContent = `${goodPcs} шт`;
+        document.getElementById('pf-meta').innerHTML =
+            `Линия: <b>${line}</b> · Вид: <b>${product || '—'}</b> · Формат: <b>${fmt.name}</b> · Загружено: <b>${loadedActualM2.toFixed(2)} м² (${loadedPcs} шт)</b>`;
+        document.getElementById('pf-boy-m2').textContent = boyM2.toFixed(2);
+        document.getElementById('pf-boy-pct').textContent = factBoyPct.toFixed(2) + '%';
+        document.getElementById('pf-boy-pcs').textContent = boyPcs + ' шт';
+        document.getElementById('pf-conv-m2').textContent = convM2.toFixed(2);
+        document.getElementById('pf-conv-pct').textContent = factConvPct.toFixed(2) + '%';
+        document.getElementById('pf-conv-pcs').textContent = convPcs + ' шт';
+        document.getElementById('pf-loss-m2').textContent = lossTotalM2.toFixed(2);
+        document.getElementById('pf-loss-pct').textContent = factTotalPct.toFixed(2) + '%';
+        document.getElementById('pf-loss-pcs').textContent = lossTotalPcs + ' шт';
+        document.getElementById('pf-result').classList.add('show');
+        lastPFData = {
+            line, product, fmtName: fmt.name,
+            loadedM2: loadedActualM2, loadedPcs,
+            boyM2, boyPcs, factBoyPct, convInputDesc,
+            convM2, convPcs, factConvPct,
+            goodM2, goodPcs, lossTotalM2, lossTotalPcs, factTotalPct,
+            date: new Date().toLocaleString('ru-RU')
+        };
+        document.getElementById('pf-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch(err) { alert('Ошибка расчёта ПФ: ' + err.message); console.error(err); }
+}
+function buildPFReport(d) {
+    const lines = [
+        `Линия: ${d.line}`, `Формат: ${d.fmtName}`, `Вид продукции: ${d.product || '—'}`,
+        `Загружено ПФ: ${d.loadedM2.toFixed(2)} м²`, `Годный ПФ: ${d.goodM2.toFixed(2)} м²`
+    ];
+    if (d.line !== 'BMR EVEREST') {
+        lines.push(`Бой ПФ: ${d.factBoyPct.toFixed(2)}%`);
+        lines.push(`Итого потерь: ${d.factTotalPct.toFixed(2)}% (${d.lossTotalM2.toFixed(2)} м²)`);
+    }
+    lines.push(`Дата: ${d.date}`);
+    return lines.join('\n');
+}
+async function copyPFResult() { if (!lastPFData) return; const ok = await copyText(buildPFReport(lastPFData)); showToast(ok ? 'Скопировано' : 'Не удалось'); vibrate(10); }
+async function showPFReport() { if (!lastPFData) return; const text = buildPFReport(lastPFData); const ok = await copyText(text); if (ok) showToast('Отчёт скопирован'); else alert(text); vibrate(10); }
+
+// =========================================================
+// ФАКТ
+// =========================================================
+function getVerifyPlan(fmt) {
+    if (fmt.needsPolir) {
+        return verifyIsPolir
+            ? { nk: fmt.polirNk, boy: fmt.polirBoy, label: 'подполированная' }
+            : { nk: fmt.rectNk,  boy: fmt.rectBoy,  label: 'ректифицированная' };
+    }
+    return { nk: fmt.nk, boy: fmt.boy, label: fmt.sub || '' };
+}
+function renderVerifyFormats() {
+    const container = document.getElementById('verifyFormatList');
+    if (!container) return;
+    container.innerHTML = FORMATS.map(fmt => {
+        const p = getVerifyPlan(fmt);
+        const sel = fmt.id === selectedVerifyFormatId ? ' selected' : '';
+        const subParts = [];
+        if (fmt.sub) subParts.push(fmt.sub);
+        if (fmt.needsPolir) subParts.push(p.label);
+        const subLine = subParts.length ? `<div class="fmt-sub">${subParts.join(' · ')}</div>` : '';
+        return `<div class="fmt-item${sel}" onclick="selectVerifyFormat('${fmt.id}')">
+            <div><div class="fmt-name">${fmt.name}</div>${subLine}</div>
+            <div class="fmt-loss">План НК <b>${p.nk}%</b> · Бой <b>${p.boy}%</b></div>
+        </div>`;
+    }).join('');
+}
+function selectVerifyFormat(id) { selectedVerifyFormatId = id; vibrate(8); saveVerifySelection(); renderVerifyFormats(); }
+function toggleVerifyPolir() { const cb = document.getElementById('verifyPolirToggle'); if (!cb) return; cb.checked = !cb.checked; onVerifyPolirChange(); }
+function onVerifyPolirChange() { const cb = document.getElementById('verifyPolirToggle'); if (!cb) return; verifyIsPolir = cb.checked; saveVerifySelection(); renderVerifyFormats(); }
+function saveVerifySelection() { try { localStorage.setItem('verify_selection', JSON.stringify({ fmt: selectedVerifyFormatId, polir: verifyIsPolir })); } catch(e) {} }
+function loadVerifySelection() {
+    const raw = localStorage.getItem('verify_selection');
+    if (!raw) return;
+    try {
+        const { fmt, polir } = JSON.parse(raw);
+        if (fmt && FORMATS.find(x => x.id === fmt)) selectedVerifyFormatId = fmt;
+        verifyIsPolir = !!polir;
+        const cb = document.getElementById('verifyPolirToggle');
+        if (cb) cb.checked = verifyIsPolir;
+    } catch(e) {}
+}
+const VERIFY_FIELDS = ['verify-product', 'verify-line', 'verify-total', 'verify-nk', 'verify-boy', 'verify-tol'];
+VERIFY_FIELDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const save = () => {
+        try {
+            const data = JSON.parse(localStorage.getItem('verify_inputs') || '{}');
+            data[id] = el.value;
+            localStorage.setItem('verify_inputs', JSON.stringify(data));
+        } catch(e) {}
+    };
+    el.addEventListener('input', save); el.addEventListener('change', save);
+});
+function loadVerifyInputs() {
+    const raw = localStorage.getItem('verify_inputs');
+    if (!raw) return;
+    try {
+        const data = JSON.parse(raw);
+        VERIFY_FIELDS.forEach(id => { const el = document.getElementById(id); if (el && data[id] !== undefined) el.value = data[id]; });
+    } catch(e) {}
+}
+function calcVerify() {
+    try {
+        if (!selectedVerifyFormatId) { alert('Выберите формат'); return; }
+        const fmt = FORMATS.find(f => f.id === selectedVerifyFormatId);
+        if (!fmt) return;
+        const line = document.getElementById('verify-line').value;
+        const product = document.getElementById('verify-product').value.trim();
+        const totalM2 = parseFloat(document.getElementById('verify-total').value) || 0;
+        const nkM2 = parseFloat(document.getElementById('verify-nk').value) || 0;
+        const boyM2 = parseFloat(document.getElementById('verify-boy').value) || 0;
+        const tol = parseFloat(document.getElementById('verify-tol').value) || 0;
+        if (totalM2 <= 0) { alert('Введите «Всего рассортировано»'); return; }
+        if (nkM2 < 0 || boyM2 < 0) { alert('Потери не могут быть отрицательными'); return; }
+        if (nkM2 + boyM2 > totalM2) { alert('Сумма НК и боя больше, чем рассортировано'); return; }
+
+        const goodM2 = totalM2 - nkM2;
+        const nkPct = (nkM2 / totalM2) * 100;
+        const boyPct = (boyM2 / totalM2) * 100;
+        const totalLossM2 = nkM2 + boyM2;
+        const totalLossPct = (totalLossM2 / totalM2) * 100;
+        const p = getVerifyPlan(fmt);
+        const planTotalPct = p.nk + p.boy;
+
+        const nkExcess = nkPct > (p.nk + tol);
+        const boyExcess = boyPct > (p.boy + tol);
+        const excess = nkExcess || boyExcess;
+        const excessParts = [];
+        if (nkExcess) excessParts.push(`НК ${nkPct.toFixed(2)}% > ${p.nk}%`);
+        if (boyExcess) excessParts.push(`Бой ${boyPct.toFixed(2)}% > ${p.boy}%`);
+        const excessReason = excessParts.join('; ');
+
+        const tileArea = (fmt.w / 1000) * (fmt.h / 1000);
+        const goodPcs = Math.floor(goodM2 / tileArea);
+
+        document.getElementById('verify-good-m2').textContent = goodM2.toFixed(2) + ' м²';
+        document.getElementById('verify-good-pcs').textContent = `≈ ${goodPcs} шт`;
+        const hero = document.getElementById('verify-hero');
+        if (excess) hero.classList.add('warn'); else hero.classList.remove('warn');
+        const banner = document.getElementById('verify-excess-banner');
+        banner.innerHTML = excess ? `<div class="excess-banner">⚠ ПРЕВЫШЕНИЕ ПЛАНОВЫХ ПОТЕРЬ<br>${excessReason}</div>` : '';
+        const fmtLabel = `${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}` + (fmt.needsPolir ? ' · ' + p.label : '');
+        document.getElementById('verify-meta').innerHTML =
+            `Линия: <b>${line}</b> · Вид: <b>${product || '—'}</b> · Формат: <b>${fmtLabel}</b> · Рассортировано: <b>${totalM2.toFixed(2)} м²</b>`;
+        document.getElementById('verify-nk-m2').textContent = nkM2.toFixed(2);
+        document.getElementById('verify-nk-pct').textContent = nkPct.toFixed(2) + '%';
+        document.getElementById('verify-nk-plan').textContent = p.nk + '%';
+        document.getElementById('verify-boy-m2').textContent = boyM2.toFixed(2);
+        document.getElementById('verify-boy-pct').textContent = boyPct.toFixed(2) + '%';
+        document.getElementById('verify-boy-plan').textContent = p.boy + '%';
+        document.getElementById('verify-loss-m2').textContent = totalLossM2.toFixed(2);
+        document.getElementById('verify-loss-pct').textContent = totalLossPct.toFixed(2) + '%';
+        document.getElementById('verify-loss-plan').textContent = planTotalPct.toFixed(2) + '%';
+        document.getElementById('verify-nk-row').classList.toggle('excess', nkExcess);
+        document.getElementById('verify-boy-row').classList.toggle('excess', boyExcess);
+        document.getElementById('verify-result').classList.add('show');
+        lastVerifyData = {
+            line, product, fmtLabel, fmtName: fmt.name,
+            totalM2, nkM2, nkPct, boyM2, boyPct,
+            goodM2, goodPcs, totalLossM2, totalLossPct,
+            planNk: p.nk, planBoy: p.boy, planTotal: planTotalPct,
+            excess, excessReason, tol,
+            date: new Date().toLocaleString('ru-RU')
+        };
+        saveVerifyToHistory(lastVerifyData);
+        document.getElementById('verify-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch(err) { alert('Ошибка расчёта: ' + err.message); console.error(err); }
+}
+function buildVerifyReport(d) {
+    const lines = [
+        `Линия: ${d.line}`, `Формат: ${d.fmtLabel}`, `Вид продукции: ${d.product || '—'}`,
+        `Всего рассортировано: ${d.totalM2.toFixed(2)} м²`,
+        `НК: ${d.nkM2.toFixed(2)} м² (${d.nkPct.toFixed(2)}%) — план ${d.planNk}%`,
+        `Бой: ${d.boyM2.toFixed(2)} м² (${d.boyPct.toFixed(2)}%) — план ${d.planBoy}%`,
+        `Годная: ${d.goodM2.toFixed(2)} м²`,
+        `Итого потерь: ${d.totalLossM2.toFixed(2)} м² (${d.totalLossPct.toFixed(2)}%) — план ${d.planTotal.toFixed(2)}%`
+    ];
+    if (d.excess) lines.push(`⚠ ПРЕВЫШЕНИЕ: ${d.excessReason}`);
+    lines.push(`Дата: ${d.date}`);
+    return lines.join('\n');
+}
+async function copyVerifyResult() { if (!lastVerifyData) return; const ok = await copyText(buildVerifyReport(lastVerifyData)); showToast(ok ? 'Скопировано' : 'Не удалось'); vibrate(10); }
+async function showVerifyReport() { if (!lastVerifyData) return; const text = buildVerifyReport(lastVerifyData); const ok = await copyText(text); if (ok) showToast('Отчёт скопирован'); else alert(text); vibrate(10); }
+function saveVerifyToHistory(entry) {
+    try {
+        let hist = [];
+        try { hist = JSON.parse(localStorage.getItem('verify_history') || '[]'); } catch(e) {}
+        if (!Array.isArray(hist)) hist = [];
+        hist.unshift(entry);
+        if (hist.length > 20) hist = hist.slice(0, 20);
+        localStorage.setItem('verify_history', JSON.stringify(hist));
+    } catch(err) { console.error(err); }
+}
+
+// =========================================================
+// ИСТОРИЯ
+// =========================================================
+function renderHistoryScreen() {
+    const ct = document.getElementById('hist-tile');
+    let tileHist = [];
+    try { tileHist = JSON.parse(localStorage.getItem('tile_history') || '[]'); } catch(e) {}
+    if (!Array.isArray(tileHist) || tileHist.length === 0) ct.innerHTML = '<div class="empty">Пока пусто</div>';
+    else ct.innerHTML = tileHist.map(h => `
+        <div class="history-item"><div class="h-content">
+            <div class="h-date">${h.date || ''}</div>
+            <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
+            <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
+            <div class="h-row">Годная: ${(h.goodM2||0).toFixed(2)} м²</div>
+            <div class="h-main">→ Загрузка: ${(h.reqM2||0).toFixed(2)} м²</div>
+        </div></div>
+    `).join('');
+    const cv = document.getElementById('hist-verify');
+    let verifyHist = [];
+    try { verifyHist = JSON.parse(localStorage.getItem('verify_history') || '[]'); } catch(e) {}
+    if (!Array.isArray(verifyHist) || verifyHist.length === 0) cv.innerHTML = '<div class="empty">Пока пусто</div>';
+    else cv.innerHTML = verifyHist.map(h => {
+        const badge = h.excess ? `<div class="h-badge">⚠ Превышение</div>` : '';
+        return `<div class="history-item"><div class="h-content">
+            <div class="h-date">${h.date || ''}</div>
+            <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
+            <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
+            <div class="h-row">НК ${(h.nkPct||0).toFixed(2)}% (план ${h.planNk}%) · Бой ${(h.boyPct||0).toFixed(2)}% (план ${h.planBoy}%)</div>
+            <div class="h-main">→ Годная: ${(h.goodM2||0).toFixed(2)} м²</div>
+            ${badge}
+        </div></div>`;
+    }).join('');
+}
+function clearHistory(type) {
+    const name = type === 'tile' ? 'плитки' : 'факта';
+    if (confirm(`Очистить историю ${name}?`)) {
+        localStorage.removeItem(type === 'tile' ? 'tile_history' : 'verify_history');
+        const prefix = type === 'tile' ? 't:' : 'v:';
+        selectedHistoryKeys.forEach(k => { if (k.startsWith(prefix)) selectedHistoryKeys.delete(k); });
+        renderHistoryScreen();
+    }
+}
+
+// =========================================================
+// ОТЧЁТ
+// =========================================================
+function renderReportScreen() {
+    const ct = document.getElementById('rep-tile');
+    let tileHist = [];
+    try { tileHist = JSON.parse(localStorage.getItem('tile_history') || '[]'); } catch(e) {}
+    if (!Array.isArray(tileHist) || tileHist.length === 0) ct.innerHTML = '<div class="empty">Пока пусто</div>';
+    else ct.innerHTML = tileHist.map((h, i) => {
+        const key = 't:' + i;
+        const checked = selectedHistoryKeys.has(key) ? ' checked' : '';
+        return `<div class="history-item">
+            <div class="h-check"><input type="checkbox"${checked} onchange="toggleHistorySelect('${key}', this.checked)"></div>
+            <div class="h-content">
+                <div class="h-date">${h.date || ''}</div>
+                <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
+                <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
+                <div class="h-main">→ Загрузка: ${(h.reqM2||0).toFixed(2)} м²</div>
+            </div>
+        </div>`;
+    }).join('');
+    const cv = document.getElementById('rep-verify');
+    let verifyHist = [];
+    try { verifyHist = JSON.parse(localStorage.getItem('verify_history') || '[]'); } catch(e) {}
+    if (!Array.isArray(verifyHist) || verifyHist.length === 0) cv.innerHTML = '<div class="empty">Пока пусто</div>';
+    else cv.innerHTML = verifyHist.map((h, i) => {
+        const key = 'v:' + i;
+        const checked = selectedHistoryKeys.has(key) ? ' checked' : '';
+        const badge = h.excess ? `<div class="h-badge">⚠ Превышение</div>` : '';
+        return `<div class="history-item">
+            <div class="h-check"><input type="checkbox"${checked} onchange="toggleHistorySelect('${key}', this.checked)"></div>
+            <div class="h-content">
+                <div class="h-date">${h.date || ''}</div>
+                <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
+                <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
+                <div class="h-main">→ Годная: ${(h.goodM2||0).toFixed(2)} м²</div>
+                ${badge}
+            </div>
+        </div>`;
+    }).join('');
+}
+function toggleHistorySelect(key, checked) {
+    if (checked) selectedHistoryKeys.add(key);
+    else selectedHistoryKeys.delete(key);
+    vibrate(6);
+}
+function resetReportSelection() { selectedHistoryKeys.clear(); renderReportScreen(); vibrate(10); }
+async function buildShiftReport() {
+    if (selectedHistoryKeys.size === 0) { alert('Отметьте галочками записи, которые нужно включить в отчёт'); return; }
+    let tileHist = [], verifyHist = [];
+    try { tileHist = JSON.parse(localStorage.getItem('tile_history') || '[]'); } catch(e) {}
+    try { verifyHist = JSON.parse(localStorage.getItem('verify_history') || '[]'); } catch(e) {}
+    const entries = [];
+    selectedHistoryKeys.forEach(key => {
+        const [type, idxStr] = key.split(':');
+        const idx = parseInt(idxStr, 10);
+        if (type === 't' && tileHist[idx]) entries.push({ type: 'tile', data: tileHist[idx] });
+        else if (type === 'v' && verifyHist[idx]) entries.push({ type: 'verify', data: verifyHist[idx] });
+    });
+    if (entries.length === 0) { alert('Выбранные записи не найдены'); return; }
+    const parseDate = s => {
+        const m = String(s || '').match(/(\d+)\.(\d+)\.(\d+),\s*(\d+):(\d+):?(\d*)/);
+        if (!m) return 0;
+        return new Date(+m[3], +m[2]-1, +m[1], +m[4], +m[5], +m[6] || 0).getTime();
+    };
+    entries.sort((a, b) => parseDate(a.data.date) - parseDate(b.data.date));
+    const parts = [`=== ОТЧЁТ ЗА СМЕНУ ===`, `Сформирован: ${new Date().toLocaleString('ru-RU')}`, `Записей: ${entries.length}`, ''];
+    entries.forEach((e, i) => {
+        parts.push(`--- ${i + 1} ---`);
+        parts.push(e.type === 'tile' ? buildTileReport(e.data) : buildVerifyReport(e.data));
+        parts.push('');
+    });
+    const text = parts.join('\n');
+    const ok = await copyText(text);
+    showToast(ok ? `Отчёт скопирован (${entries.length})` : 'Не удалось');
+    vibrate(15);
+    if (!ok) alert(text);
+}
+
+// =========================================================
+// НАСТРОЙКИ
+// =========================================================
+function renderSettingsScreen() {
+    renderSettingsTile();
+    renderSettingsPF();
+}
+
+function renderSettingsTile() {
+    const container = document.getElementById('settings-tile');
+    if (!container) return;
+    container.innerHTML = FORMATS.map(fmt => {
+        const isCustom = !!fmt.custom;
+        const delBtn = isCustom
+            ? `<button class="btn-del-mini" onclick="deleteTileFormat('${fmt.id}')">🗑</button>`
+            : '';
+        if (fmt.needsPolir) {
+            return `
+            <div class="plan-group">
+                <div class="plan-group-title"><span class="pg-name">${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}</span>${delBtn}</div>
+                <div class="plan-row"><label>НК ректифицированная</label><input type="number" step="any" id="plan_${fmt.id}_rectNk" value="${fmt.rectNk}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Бой ректифицированная</label><input type="number" step="any" id="plan_${fmt.id}_rectBoy" value="${fmt.rectBoy}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>НК подполированная</label><input type="number" step="any" id="plan_${fmt.id}_polirNk" value="${fmt.polirNk}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Бой подполированная</label><input type="number" step="any" id="plan_${fmt.id}_polirBoy" value="${fmt.polirBoy}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Конвейер</label><input type="number" step="any" id="plan_${fmt.id}_conv" value="${fmt.conv !== undefined ? fmt.conv : 1.0}"><span class="plan-unit">%</span></div>
+            </div>`;
+        } else {
+            return `
+            <div class="plan-group">
+                <div class="plan-group-title"><span class="pg-name">${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}</span>${delBtn}</div>
+                <div class="plan-row"><label>НК</label><input type="number" step="any" id="plan_${fmt.id}_nk" value="${fmt.nk}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Бой</label><input type="number" step="any" id="plan_${fmt.id}_boy" value="${fmt.boy}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Конвейер</label><input type="number" step="any" id="plan_${fmt.id}_conv" value="${fmt.conv !== undefined ? fmt.conv : 1.0}"><span class="plan-unit">%</span></div>
+            </div>`;
+        }
+    }).join('');
+}
+
+function renderSettingsPF() {
+    const container = document.getElementById('settings-pf');
+    if (!container) return;
+    container.innerHTML = PF_FORMATS.map(fmt => {
+        const isCustom = !!fmt.custom;
+        const delBtn = isCustom
+            ? `<button class="btn-del-mini" onclick="deletePFFormat('${fmt.id}')">🗑</button>`
+            : '';
+        if (fmt.convMode === 'percent') {
+            return `
+            <div class="plan-group">
+                <div class="plan-group-title"><span class="pg-name">${fmt.name}</span>${delBtn}</div>
+                <div class="plan-row"><label>Бой ПФ</label><input type="number" step="any" id="pfplan_${fmt.id}_boy" value="${fmt.boy}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Конвейер</label><input type="number" step="any" id="pfplan_${fmt.id}_convValue" value="${fmt.convValue}"><span class="plan-unit">%</span></div>
+            </div>`;
+        } else {
+            return `
+            <div class="plan-group">
+                <div class="plan-group-title"><span class="pg-name">${fmt.name}</span>${delBtn}</div>
+                <div class="plan-row"><label>Бой ПФ</label><input type="number" step="any" id="pfplan_${fmt.id}_boy" value="${fmt.boy}"><span class="plan-unit">%</span></div>
+                <div class="plan-row"><label>Конвейер</label><span style="font-size:12px;color:#8e8e93;">вводится вручную при расчёте</span></div>
+            </div>`;
+        }
+    }).join('');
+}
+
+function saveSettings() {
+    try {
+        const tilePlans = {};
+        FORMATS.forEach(fmt => {
+            const o = {};
+            if (fmt.needsPolir) {
+                o.rectNk  = parseFloat(document.getElementById(`plan_${fmt.id}_rectNk`).value);
+                o.rectBoy = parseFloat(document.getElementById(`plan_${fmt.id}_rectBoy`).value);
+                o.polirNk = parseFloat(document.getElementById(`plan_${fmt.id}_polirNk`).value);
+                o.polirBoy= parseFloat(document.getElementById(`plan_${fmt.id}_polirBoy`).value);
+                o.conv    = parseFloat(document.getElementById(`plan_${fmt.id}_conv`).value);
+                if ([o.rectNk, o.rectBoy, o.polirNk, o.polirBoy, o.conv].some(isNaN)) { alert(`Проверьте значения для ${fmt.name}`); return; }
+            } else {
+                o.nk  = parseFloat(document.getElementById(`plan_${fmt.id}_nk`).value);
+                o.boy = parseFloat(document.getElementById(`plan_${fmt.id}_boy`).value);
+                o.conv= parseFloat(document.getElementById(`plan_${fmt.id}_conv`).value);
+                if ([o.nk, o.boy, o.conv].some(isNaN)) { alert(`Проверьте значения для ${fmt.name}`); return; }
+            }
+            tilePlans[fmt.id] = o;
+        });
+
+        const pfPlans = {};
+        PF_FORMATS.forEach(fmt => {
+            const o = {};
+            o.boy = parseFloat(document.getElementById(`pfplan_${fmt.id}_boy`).value);
+            if (isNaN(o.boy)) { alert(`Проверьте бой ПФ для ${fmt.name}`); return; }
+            if (fmt.convMode === 'percent') {
+                o.convValue = parseFloat(document.getElementById(`pfplan_${fmt.id}_convValue`).value);
+                if (isNaN(o.convValue)) { alert(`Проверьте конвейер для ${fmt.name}`); return; }
+            }
+            pfPlans[fmt.id] = o;
+        });
+
+        localStorage.setItem('tile_plans', JSON.stringify(tilePlans));
+        localStorage.setItem('pf_plans', JSON.stringify(pfPlans));
+
+        applyPlans();
+        renderFormats();
+        renderPFFormats();
+        renderVerifyFormats();
+        updateConvField();
+
+        showToast('Сохранено');
+        vibrate(15);
+    } catch(err) {
+        alert('Ошибка сохранения: ' + err.message);
+        console.error(err);
+    }
+}
+
+// =========================================================
+// ДОБАВЛЕНИЕ / УДАЛЕНИЕ ФОРМАТОВ
+// =========================================================
+function toggleNewPolirFields() {
+    const cb = document.getElementById('new_tile_has_polir');
+    const div = document.getElementById('new_polir_fields');
+    if (cb && div) div.style.display = cb.checked ? 'block' : 'none';
+}
+
+function generateId(prefix) {
+    return prefix + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+}
+
+function addTileFormat() {
+    try {
+        const name = document.getElementById('new_tile_name').value.trim();
+        const w = parseFloat(document.getElementById('new_tile_w').value);
+        const h = parseFloat(document.getElementById('new_tile_h').value);
+        const nk = parseFloat(document.getElementById('new_tile_nk').value);
+        const boy = parseFloat(document.getElementById('new_tile_boy').value);
+        const conv = parseFloat(document.getElementById('new_tile_conv').value);
+        const hasPolir = document.getElementById('new_tile_has_polir').checked;
+
+        if (!name) { alert('Введите название формата'); return; }
+        if (!w || !h || w <= 0 || h <= 0) { alert('Ширина и высота должны быть положительными'); return; }
+        if (isNaN(nk) || isNaN(boy)) { alert('Проверьте НК и бой'); return; }
+        if (isNaN(conv)) { alert('Проверьте конвейер'); return; }
+
+        // Проверка на дубликат названия
+        const exists = FORMATS.find(f => f.name.toLowerCase() === name.toLowerCase());
+        if (exists) { alert('Формат с таким названием уже существует'); return; }
+
+        const id = generateId('tile');
+        const fmt = {
+            id, name, sub: '', w, h,
+            needsPolir: hasPolir, conv,
+            custom: true
+        };
+        if (hasPolir) {
+            fmt.rectNk = nk;
+            fmt.rectBoy = boy;
+            fmt.polirNk = parseFloat(document.getElementById('new_tile_polirNk').value);
+            fmt.polirBoy = parseFloat(document.getElementById('new_tile_polirBoy').value);
+            if (isNaN(fmt.polirNk) || isNaN(fmt.polirBoy)) { alert('Проверьте потери для подполированной'); return; }
+        } else {
+            fmt.nk = nk;
+            fmt.boy = boy;
+        }
+
+        // Сохранить в custom_formats
+        let custom = [];
+        try { custom = JSON.parse(localStorage.getItem('custom_formats') || '[]'); } catch(e) {}
+        if (!Array.isArray(custom)) custom = [];
+        custom.push(fmt);
+        localStorage.setItem('custom_formats', JSON.stringify(custom));
+
+        // Пересобрать
+        applyPlans();
+        renderFormats();
+        renderVerifyFormats();
+        renderSettingsScreen();
+        // Очистить форму
+        ['new_tile_name','new_tile_w','new_tile_h'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const cb = document.getElementById('new_tile_has_polir'); if (cb) cb.checked = false;
+        toggleNewPolirFields();
+        showToast('Формат добавлен');
+        vibrate(15);
+    } catch(err) { alert('Ошибка: ' + err.message); console.error(err); }
+}
+
+function deleteTileFormat(id) {
+    if (!confirm('Удалить этот формат? Записи в истории останутся, но формат больше нельзя будет выбрать.')) return;
+    try {
+        let custom = [];
+        try { custom = JSON.parse(localStorage.getItem('custom_formats') || '[]'); } catch(e) {}
+        if (!Array.isArray(custom)) custom = [];
+        custom = custom.filter(f => f.id !== id);
+        localStorage.setItem('custom_formats', JSON.stringify(custom));
+
+        // Удалить override из планов, если есть
+        let plans = {};
+        try { plans = JSON.parse(localStorage.getItem('tile_plans') || '{}'); } catch(e) {}
+        if (plans[id]) { delete plans[id]; localStorage.setItem('tile_plans', JSON.stringify(plans)); }
+
+        // Сбросить выбор, если удалили выбранный
+        if (selectedFormatId === id) selectedFormatId = null;
+        if (selectedVerifyFormatId === id) selectedVerifyFormatId = null;
+
+        applyPlans();
+        renderFormats();
+        renderVerifyFormats();
+        renderSettingsScreen();
+        showToast('Удалено');
+        vibrate(15);
+    } catch(err) { alert('Ошибка удаления: ' + err.message); console.error(err); }
+}
+
+function addPFFormat() {
+    try {
+        const name = document.getElementById('new_pf_name').value.trim();
+        const w = parseFloat(document.getElementById('new_pf_w').value);
+        const h = parseFloat(document.getElementById('new_pf_h').value);
+        const boy = parseFloat(document.getElementById('new_pf_boy').value);
+        const convMode = document.getElementById('new_pf_convMode').value;
+        const convValue = parseFloat(document.getElementById('new_pf_convValue').value);
+
+        if (!name) { alert('Введите название'); return; }
+        if (!w || !h || w <= 0 || h <= 0) { alert('Ширина и высота должны быть положительными'); return; }
+        if (isNaN(boy)) { alert('Проверьте бой ПФ'); return; }
+        if (convMode === 'percent' && isNaN(convValue)) { alert('Проверьте значение конвейера'); return; }
+
+        const lines = [];
+        if (document.getElementById('new_pf_line_2550').checked) lines.push('2550');
+        if (document.getElementById('new_pf_line_fms').checked) lines.push('FMS 2950');
+        if (document.getElementById('new_pf_line_fmp').checked) lines.push('FMP 2950');
+        if (lines.length === 0) { alert('Выберите хотя бы одну линию'); return; }
+
+        const exists = PF_FORMATS.find(f => f.name.toLowerCase() === name.toLowerCase());
+        if (exists) { alert('Формат ПФ с таким названием уже существует'); return; }
+
+        const id = generateId('pf');
+        const fmt = {
+            id, name, w, h, boy,
+            convMode, convValue: convMode === 'percent' ? convValue : 0,
+            custom: true
+        };
+
+        let custom = [];
+        try { custom = JSON.parse(localStorage.getItem('custom_pf_formats') || '[]'); } catch(e) {}
+        if (!Array.isArray(custom)) custom = [];
+        custom.push(fmt);
+        localStorage.setItem('custom_pf_formats', JSON.stringify(custom));
+
+        let pfLines = {};
+        try { pfLines = JSON.parse(localStorage.getItem('custom_pf_lines') || '{}'); } catch(e) {}
+        lines.forEach(line => {
+            if (!pfLines[line]) pfLines[line] = [];
+            if (!pfLines[line].includes(id)) pfLines[line].push(id);
+        });
+        localStorage.setItem('custom_pf_lines', JSON.stringify(pfLines));
+
+        applyPlans();
+        renderPFFormats();
+        renderSettingsScreen();
+        ['new_pf_name','new_pf_w','new_pf_h'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        showToast('Формат ПФ добавлен');
+        vibrate(15);
+    } catch(err) { alert('Ошибка: ' + err.message); console.error(err); }
+}
+
+function deletePFFormat(id) {
+    if (!confirm('Удалить этот формат ПФ?')) return;
+    try {
+        let custom = [];
+        try { custom = JSON.parse(localStorage.getItem('custom_pf_formats') || '[]'); } catch(e) {}
+        if (!Array.isArray(custom)) custom = [];
+        custom = custom.filter(f => f.id !== id);
+        localStorage.setItem('custom_pf_formats', JSON.stringify(custom));
+
+        let pfLines = {};
+        try { pfLines = JSON.parse(localStorage.getItem('custom_pf_lines') || '{}'); } catch(e) {}
+        Object.keys(pfLines).forEach(line => {
+            pfLines[line] = pfLines[line].filter(fid => fid !== id);
+            if (pfLines[line].length === 0) delete pfLines[line];
+        });
+        localStorage.setItem('custom_pf_lines', JSON.stringify(pfLines));
+
+        let plans = {};
+        try { plans = JSON.parse(localStorage.getItem('pf_plans') || '{}'); } catch(e) {}
+        if (plans[id]) { delete plans[id]; localStorage.setItem('pf_plans', JSON.stringify(plans)); }
+
+        if (selectedPFFormatId === id) selectedPFFormatId = null;
+
+        applyPlans();
+        renderPFFormats();
+        renderSettingsScreen();
+        showToast('Удалено');
+        vibrate(15);
+    } catch(err) { alert('Ошибка удаления: ' + err.message); console.error(err); }
+}
+
+function resetSettings() {
+    if (!confirm('Сбросить все плановые потери и удалить пользовательские форматы?')) return;
+    localStorage.removeItem('tile_plans');
+    localStorage.removeItem('pf_plans');
+    localStorage.removeItem('custom_formats');
+    localStorage.removeItem('custom_pf_formats');
+    localStorage.removeItem('custom_pf_lines');
+    applyPlans();
+    renderSettingsScreen();
+    renderFormats();
+    renderPFFormats();
+    renderVerifyFormats();
+    updateConvField();
+    showToast('Сброшено к заводским');
+    vibrate(15);
+}
+
+// =========================================================
+// Долгое нажатие
+// =========================================================
+let longPressTimer = null;
+function attachLongPress(el, handler) {
+    if (!el) return;
+    el.addEventListener('touchstart', () => { longPressTimer = setTimeout(() => { handler(); }, 500); }, { passive: true });
+    el.addEventListener('touchend', () => { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }, { passive: true });
+    el.addEventListener('touchmove', () => { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }, { passive: true });
+}
+
+// =========================================================
+// ИНИЦИАЛИЗАЦИЯ
+// =========================================================
+applyPlans();
+
+try {
+    loadInputs(); loadSelection(); renderFormats();
+    updateConvField();
+} catch(err) { console.error('Init tile:', err); }
+
+try {
+    loadPFInputs(); loadPFSelection();
+    const pfLineEl = document.getElementById('pf-line');
+    if (pfLineEl) {
+        const allowed = getAllowedPFFormats(pfLineEl.value || '2550');
+        if (allowed.length === 1 && !selectedPFFormatId) selectedPFFormatId = allowed[0].id;
+    }
+    renderPFFormats();
+} catch(err) { console.error('Init PF:', err); }
+
+try {
+    loadVerifyInputs(); loadVerifySelection(); renderVerifyFormats();
+} catch(err) { console.error('Init verify:', err); }
+
+document.getElementById('pf-line')?.addEventListener('change', onPFLineChange);
+
+attachLongPress(document.getElementById('result'), copyResult);
+attachLongPress(document.getElementById('pf-result'), copyPFResult);
+attachLongPress(document.getElementById('verify-result'), copyVerifyResult);
+
+// PWA
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                  || window.navigator.standalone === true;
+if (!isStandalone) {
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
+        const hint = document.getElementById('installHint');
+        if (hint) hint.classList.add('show');
+    }
+}
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+}
+</script>
+</body>
+</html>
