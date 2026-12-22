@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tile-calc-v9';
+const CACHE_NAME = 'tile-calc-v15';
 const ASSETS = [
     './',
     './index.html',
