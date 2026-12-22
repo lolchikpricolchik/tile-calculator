@@ -480,32 +480,42 @@
             </select>
         </div>
         <div class="row">
-            <label>Годная плитка</label>
-            <input type="number" id="good" value="1000" inputmode="decimal" step="any">
+            <label>Загружено</label>
+            <input type="number" id="loaded" value="1000" inputmode="decimal" step="any">
             <span class="unit">м²</span>
         </div>
         <div class="row">
-            <label>Потери конвейера</label>
-            <input type="number" id="conv" value="1" inputmode="decimal" step="any">
-            <span class="unit">%</span>
+            <label>Простои</label>
+            <input type="number" id="downtime" value="0" inputmode="decimal" step="any">
+            <span class="unit">мин</span>
+        </div>
+        <div class="row">
+            <label>НК</label>
+            <input type="number" id="nk" value="60" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
+        </div>
+        <div class="row">
+            <label>Бой</label>
+            <input type="number" id="boy" value="25" inputmode="decimal" step="any">
+            <span class="unit">м²</span>
         </div>
     </div>
     <div class="result" id="result">
         <div class="result-hero">
-            <div class="hero-label">Требуется загрузить</div>
-            <div class="hero-value" id="req-m2">—</div>
-            <div class="hero-sub" id="req-pcs">—</div>
+            <div class="hero-label">Всего рассортировано</div>
+            <div class="hero-value" id="r-sorted-m2">—</div>
+            <div class="hero-sub" id="r-sorted-pcs">—</div>
         </div>
         <div class="result-meta"><span id="r-meta">—</span></div>
         <table class="loss-table">
             <thead>
-                <tr><th>Вид потерь</th><th class="num">м²</th><th class="num">%</th><th class="num">шт</th></tr>
+                <tr><th>Показатель</th><th class="num">м²</th><th class="num">%</th><th class="num">шт</th></tr>
             </thead>
             <tbody>
                 <tr><td class="name">НК</td><td class="num m2" id="r-nk-m2">—</td><td class="num pct" id="r-nk-pct">—</td><td class="num pcs" id="r-nk-pcs">—</td></tr>
                 <tr><td class="name">Бой</td><td class="num m2" id="r-boy-m2">—</td><td class="num pct" id="r-boy-pct">—</td><td class="num pcs" id="r-boy-pcs">—</td></tr>
-                <tr><td class="name">Конвейер</td><td class="num m2" id="r-conv-m2">—</td><td class="num pct" id="r-conv-pct">—</td><td class="num pcs" id="r-conv-pcs">—</td></tr>
-                <tr class="total"><td class="name">Итого потерь</td><td class="num m2" id="r-loss-m2">—</td><td class="num pct" id="r-loss-pct">—</td><td class="num pcs" id="r-loss-pcs">—</td></tr>
+                <tr><td class="name">Простои</td><td class="num m2" id="r-conv-m2">—</td><td class="num pct" id="r-conv-pct">—</td><td class="num pcs" id="r-conv-pcs">—</td></tr>
+                <tr class="total"><td class="name">Общие потери</td><td class="num m2" id="r-loss-m2">—</td><td class="num pct" id="r-loss-pct">—</td><td class="num pcs" id="r-loss-pcs">—</td></tr>
             </tbody>
         </table>
         <div class="result-actions">
@@ -690,6 +700,18 @@
 <!-- ===================== ЭКРАН: НАСТРОЙКИ ===================== -->
 <div class="screen" id="screen-settings">
     <div class="card">
+        <div class="card-title">Производительность линии</div>
+        <div class="plan-note">
+            ⚠ Используется для пересчёта <b>простоев из минут в м²</b> при расчёте плитки.
+        </div>
+        <div class="plan-row" style="margin-top:8px;">
+            <label>Скорость линии</label>
+            <input type="number" step="any" id="lineSpeed" value="20">
+            <span class="plan-unit">м²/мин</span>
+        </div>
+    </div>
+
+    <div class="card">
         <div class="card-title">Плановые потери — плитка</div>
         <div class="plan-note">
             ⚠ Для линий <b>2550</b> и <b>2500</b> конвейер всегда <b>0.2%</b> — значение ниже игнорируется на этих линиях.
@@ -831,24 +853,19 @@ function applyPlans() {
     const { tilePlans, pfPlans } = loadPlans();
     const { customTile, customPF, customPFLines } = loadCustomFormats();
 
-    // Заводские + override из настроек
     const baseTile = BASE_FORMATS.map(base => Object.assign({}, base, tilePlans[base.id] || {}));
-    // Пользовательские + override
     const customTileResolved = customTile.map(cf => Object.assign({}, cf, tilePlans[cf.id] || {}));
 
     FORMATS = baseTile.concat(customTileResolved);
 
-    // ПФ
     const basePF = BASE_PF_FORMATS.map(base => Object.assign({}, base, pfPlans[base.id] || {}));
     const customPFResolved = customPF.map(cf => Object.assign({}, cf, pfPlans[cf.id] || {}));
     PF_FORMATS = basePF.concat(customPFResolved);
 
-    // Карта линий ПФ: заводская + пользовательские
     PF_LINE_MAP = {};
     Object.keys(BASE_PF_LINE_MAP).forEach(line => {
         PF_LINE_MAP[line] = [...BASE_PF_LINE_MAP[line]];
     });
-    // Добавить пользовательские привязки
     Object.keys(customPFLines).forEach(line => {
         if (!PF_LINE_MAP[line]) PF_LINE_MAP[line] = [];
         customPFLines[line].forEach(fid => {
@@ -858,14 +875,23 @@ function applyPlans() {
 }
 
 // =========================================================
-// КОНВЕЙЕР
+// КОНВЕЙЕР / СКОРОСТЬ ЛИНИИ
 // =========================================================
 function isFixedConvLine(line) { return FIXED_CONV_LINES.includes(line); }
-function getEffectiveConv(fmt, line) {
-    if (isFixedConvLine(line)) return FIXED_CONV_VALUE;
-    return fmt.conv !== undefined ? fmt.conv : 1.0;
+
+function getLineSpeed() {
+    try {
+        const v = parseFloat(localStorage.getItem('line_speed'));
+        if (!isNaN(v) && v > 0) return v;
+    } catch(e) {}
+    return 20;
 }
+function saveLineSpeed(v) {
+    try { localStorage.setItem('line_speed', String(v)); } catch(e) {}
+}
+
 function updateConvField() {
+    // Устаревшая функция — оставлена для совместимости вызовов
     const lineEl = document.getElementById('line');
     const convEl = document.getElementById('conv');
     if (!lineEl || !convEl) return;
@@ -880,7 +906,7 @@ function updateConvField() {
         else convEl.value = 1.0;
     }
 }
-function onTileLineChange() { updateConvField(); saveInputs(); }
+function onTileLineChange() { saveInputs(); }
 
 // =========================================================
 // Меню
@@ -1009,7 +1035,7 @@ function renderFormats() {
         `;
     }).join('');
 }
-function selectFormat(id) { selectedFormatId = id; vibrate(8); saveSelection(); renderFormats(); updateConvField(); }
+function selectFormat(id) { selectedFormatId = id; vibrate(8); saveSelection(); renderFormats(); }
 function togglePolir() { const cb = document.getElementById('polirToggle'); if (!cb) return; cb.checked = !cb.checked; onPolirChange(); }
 function onPolirChange() { const cb = document.getElementById('polirToggle'); if (!cb) return; isPolir = cb.checked; saveSelection(); renderFormats(); }
 
@@ -1027,7 +1053,7 @@ function loadSelection() {
         if (cb) cb.checked = isPolir;
     } catch(e) {}
 }
-const FIELDS = ['good', 'conv', 'line', 'product'];
+const FIELDS = ['loaded', 'downtime', 'nk', 'boy', 'line', 'product'];
 function saveInputs() {
     try {
         const data = {};
@@ -1053,65 +1079,69 @@ function calc() {
         if (!selectedFormatId) { alert('Выберите формат плитки'); return; }
         const fmt = FORMATS.find(f => f.id === selectedFormatId);
         if (!fmt) return;
+
         const line = document.getElementById('line').value;
         const product = document.getElementById('product').value.trim();
-        const goodM2 = parseFloat(document.getElementById('good').value) || 0;
-        const conv = (parseFloat(document.getElementById('conv').value) || 0) / 100;
-        if (goodM2 <= 0) { alert('Введите количество годной плитки'); return; }
-        const l = getLosses(fmt);
-        const nk = l.nk / 100, boy = l.boy / 100;
-        const pTotal = nk + boy + conv;
-        if (pTotal >= 1) { alert('Сумма потерь не может быть ≥ 100%'); return; }
+        const loadedM2 = parseFloat(document.getElementById('loaded').value) || 0;
+        const downtimeMin = parseFloat(document.getElementById('downtime').value) || 0;
+        const nkM2 = parseFloat(document.getElementById('nk').value) || 0;
+        const boyM2 = parseFloat(document.getElementById('boy').value) || 0;
+
+        if (loadedM2 <= 0) { alert('Введите «Загружено»'); return; }
+        if (downtimeMin < 0 || nkM2 < 0 || boyM2 < 0) { alert('Потери не могут быть отрицательными'); return; }
+
+        const speed = getLineSpeed(); // м²/мин
+        const downtimeM2 = downtimeMin * speed;
+
+        if (downtimeM2 > loadedM2) { alert('Простои (в м²) больше загрузки'); return; }
+
+        const sortedM2 = loadedM2 - downtimeM2;
+        if (nkM2 + boyM2 > sortedM2) { alert('НК + Бой больше, чем рассортировано'); return; }
+
+        const goodM2 = sortedM2 - nkM2 - boyM2;
 
         const tileArea = (fmt.w / 1000) * (fmt.h / 1000);
-        const reqTheorM2 = goodM2 / (1 - pTotal);
-        const reqPcs = Math.ceil(reqTheorM2 / tileArea);
-        const reqM2  = reqPcs * tileArea;
-        const goodPcs = Math.ceil(goodM2 / tileArea);
+        const loadedPcs = Math.round(loadedM2 / tileArea);
+        const sortedPcs = Math.round(sortedM2 / tileArea);
+        const goodPcs = Math.round(goodM2 / tileArea);
+        const nkPcs = Math.round(nkM2 / tileArea);
+        const boyPcs = Math.round(boyM2 / tileArea);
+        const downtimePcs = Math.round(downtimeM2 / tileArea);
+        const lossTotalM2 = nkM2 + boyM2 + downtimeM2;
+        const lossTotalPcs = nkPcs + boyPcs + downtimePcs;
 
-        const lossNkPcs   = Math.floor(reqPcs * nk);
-        const lossBoyPcs  = Math.floor(reqPcs * boy);
-        const lossConvPcs = Math.floor(reqPcs * conv);
-        const lossTotalPcs = reqPcs - goodPcs;
+        const nkPct    = sortedM2 > 0 ? (nkM2    / sortedM2) * 100 : 0;
+        const boyPct   = sortedM2 > 0 ? (boyM2   / sortedM2) * 100 : 0;
+        const convPct  = loadedM2 > 0 ? (downtimeM2 / loadedM2) * 100 : 0;
+        const totalPct = loadedM2 > 0 ? (lossTotalM2 / loadedM2) * 100 : 0;
 
-        const lossNkM2    = lossNkPcs   * tileArea;
-        const lossBoyM2   = lossBoyPcs  * tileArea;
-        const lossConvM2  = lossConvPcs * tileArea;
-        const lossTotalM2 = lossTotalPcs * tileArea;
+        document.getElementById('r-sorted-m2').textContent = sortedM2.toFixed(2) + ' м²';
+        document.getElementById('r-sorted-pcs').textContent = `${sortedPcs} шт`;
 
-        const factNkPct    = reqM2 > 0 ? (lossNkM2    / reqM2) * 100 : 0;
-        const factBoyPct   = reqM2 > 0 ? (lossBoyM2   / reqM2) * 100 : 0;
-        const factConvPct  = reqM2 > 0 ? (lossConvM2  / reqM2) * 100 : 0;
-        const factTotalPct = reqM2 > 0 ? (lossTotalM2 / reqM2) * 100 : 0;
-
-        document.getElementById('req-m2').textContent = reqM2.toFixed(2) + ' м²';
-        document.getElementById('req-pcs').textContent = `${reqPcs} шт`;
-
-        const fmtLabel = `${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}` + (fmt.needsPolir ? ' · ' + l.label : '');
+        const fmtLabel = `${fmt.name}${fmt.sub ? ' · ' + fmt.sub : ''}` + (fmt.needsPolir ? ' · ' + getLosses(fmt).label : '');
         document.getElementById('r-meta').innerHTML =
-            `Линия: <b>${line}</b> · Вид: <b>${product || '—'}</b> · Формат: <b>${fmtLabel}</b> · Годная: <b>${goodM2.toFixed(2)} м² (${goodPcs} шт)</b>`;
+            `Линия: <b>${line}</b> · Вид: <b>${product || '—'}</b> · Формат: <b>${fmtLabel}</b> · Загружено: <b>${loadedM2.toFixed(2)} м²</b> · Простои: <b>${downtimeMin.toFixed(2)} мин</b> · Годная: <b>${goodM2.toFixed(2)} м²</b>`;
 
-        document.getElementById('r-nk-m2').textContent = lossNkM2.toFixed(2);
-        document.getElementById('r-nk-pct').textContent = factNkPct.toFixed(2) + '%';
-        document.getElementById('r-nk-pcs').textContent = lossNkPcs + ' шт';
-        document.getElementById('r-boy-m2').textContent = lossBoyM2.toFixed(2);
-        document.getElementById('r-boy-pct').textContent = factBoyPct.toFixed(2) + '%';
-        document.getElementById('r-boy-pcs').textContent = lossBoyPcs + ' шт';
-        document.getElementById('r-conv-m2').textContent = lossConvM2.toFixed(2);
-        document.getElementById('r-conv-pct').textContent = factConvPct.toFixed(2) + '%';
-        document.getElementById('r-conv-pcs').textContent = lossConvPcs + ' шт';
+        document.getElementById('r-nk-m2').textContent = nkM2.toFixed(2);
+        document.getElementById('r-nk-pct').textContent = nkPct.toFixed(2) + '%';
+        document.getElementById('r-nk-pcs').textContent = nkPcs + ' шт';
+        document.getElementById('r-boy-m2').textContent = boyM2.toFixed(2);
+        document.getElementById('r-boy-pct').textContent = boyPct.toFixed(2) + '%';
+        document.getElementById('r-boy-pcs').textContent = boyPcs + ' шт';
+        document.getElementById('r-conv-m2').textContent = downtimeM2.toFixed(2);
+        document.getElementById('r-conv-pct').textContent = convPct.toFixed(2) + '%';
+        document.getElementById('r-conv-pcs').textContent = downtimePcs + ' шт';
         document.getElementById('r-loss-m2').textContent = lossTotalM2.toFixed(2);
-        document.getElementById('r-loss-pct').textContent = factTotalPct.toFixed(2) + '%';
+        document.getElementById('r-loss-pct').textContent = totalPct.toFixed(2) + '%';
         document.getElementById('r-loss-pcs').textContent = lossTotalPcs + ' шт';
 
         document.getElementById('result').classList.add('show');
         lastTileData = {
             line, product, fmtLabel, fmtName: fmt.name,
-            goodM2, goodPcs, reqM2, reqPcs,
-            lossNkM2, lossNkPcs, factNkPct,
-            lossBoyM2, lossBoyPcs, factBoyPct,
-            lossConvM2, lossConvPcs, factConvPct,
-            lossTotalM2, lossTotalPcs, factTotalPct,
+            loadedM2, downtimeMin, downtimeM2, sortedM2,
+            nkM2, nkPct, boyM2, boyPct,
+            goodM2, goodPcs,
+            lossTotalM2, lossTotalPcs, totalPct, convPct,
             date: new Date().toLocaleString('ru-RU')
         };
         saveToHistory(lastTileData);
@@ -1119,18 +1149,18 @@ function calc() {
     } catch(err) { alert('Ошибка расчёта: ' + err.message); console.error(err); }
 }
 
+// Отчёт для начальства — БЕЗ ДАТЫ
 function buildTileReport(d) {
     const lines = [
-        `Линия: ${d.line}`, `Формат: ${d.fmtLabel}`, `Вид продукции: ${d.product || '—'}`,
-        `Всего рассортировано: ${d.reqM2.toFixed(2)} м²`,
-        `Годная: ${d.goodM2.toFixed(2)} м²`
+        `Линия: ${d.line}`,
+        `Рисунок: ${d.product || '—'}`,
+        `Загружено: ${d.loadedM2.toFixed(2)} м²`,
+        `Простои: ${d.downtimeMin.toFixed(2)} мин`,
+        `Всего рассортировано: ${d.sortedM2.toFixed(2)} м²`,
+        `НК: ${d.nkPct.toFixed(2)}%`,
+        `Бой: ${d.boyPct.toFixed(2)}%`,
+        `Общие потери: ${d.totalPct.toFixed(2)}%`
     ];
-    if (d.line !== 'BMR EVEREST') {
-        lines.push(`НК: ${d.factNkPct.toFixed(2)}%`);
-        lines.push(`Бой: ${d.factBoyPct.toFixed(2)}%`);
-        lines.push(`Итого потерь: ${d.factTotalPct.toFixed(2)}% (${d.lossTotalM2.toFixed(2)} м²)`);
-    }
-    lines.push(`Дата: ${d.date}`);
     return lines.join('\n');
 }
 
@@ -1484,8 +1514,8 @@ function renderHistoryScreen() {
             <div class="h-date">${h.date || ''}</div>
             <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
             <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
-            <div class="h-row">Годная: ${(h.goodM2||0).toFixed(2)} м²</div>
-            <div class="h-main">→ Загрузка: ${(h.reqM2||0).toFixed(2)} м²</div>
+            <div class="h-row">Загружено: ${(h.loadedM2||0).toFixed(2)} м² · Простои: ${(h.downtimeMin||0).toFixed(2)} мин</div>
+            <div class="h-main">→ Рассортировано: ${(h.sortedM2||0).toFixed(2)} м² · Общие потери: ${(h.totalPct||0).toFixed(2)}%</div>
         </div></div>
     `).join('');
     const cv = document.getElementById('hist-verify');
@@ -1531,7 +1561,8 @@ function renderReportScreen() {
                 <div class="h-date">${h.date || ''}</div>
                 <div class="h-title-text">${h.fmtLabel || h.fmtName || ''}</div>
                 <div class="h-row">${h.product ? 'Вид: ' + h.product + ' · ' : ''}Линия ${h.line || '—'}</div>
-                <div class="h-main">→ Загрузка: ${(h.reqM2||0).toFixed(2)} м²</div>
+                <div class="h-row">Загружено: ${(h.loadedM2||0).toFixed(2)} м² · Простои: ${(h.downtimeMin||0).toFixed(2)} мин</div>
+                <div class="h-main">→ Рассортировано: ${(h.sortedM2||0).toFixed(2)} м² · Общие потери: ${(h.totalPct||0).toFixed(2)}%</div>
             </div>
         </div>`;
     }).join('');
@@ -1597,6 +1628,8 @@ async function buildShiftReport() {
 // НАСТРОЙКИ
 // =========================================================
 function renderSettingsScreen() {
+    const speedEl = document.getElementById('lineSpeed');
+    if (speedEl) speedEl.value = getLineSpeed();
     renderSettingsTile();
     renderSettingsPF();
 }
@@ -1659,6 +1692,13 @@ function renderSettingsPF() {
 
 function saveSettings() {
     try {
+        const speedEl = document.getElementById('lineSpeed');
+        if (speedEl) {
+            const v = parseFloat(speedEl.value);
+            if (isNaN(v) || v <= 0) { alert('Проверьте скорость линии'); return; }
+            saveLineSpeed(v);
+        }
+
         const tilePlans = {};
         FORMATS.forEach(fmt => {
             const o = {};
@@ -1697,7 +1737,6 @@ function saveSettings() {
         renderFormats();
         renderPFFormats();
         renderVerifyFormats();
-        updateConvField();
 
         showToast('Сохранено');
         vibrate(15);
@@ -1735,7 +1774,6 @@ function addTileFormat() {
         if (isNaN(nk) || isNaN(boy)) { alert('Проверьте НК и бой'); return; }
         if (isNaN(conv)) { alert('Проверьте конвейер'); return; }
 
-        // Проверка на дубликат названия
         const exists = FORMATS.find(f => f.name.toLowerCase() === name.toLowerCase());
         if (exists) { alert('Формат с таким названием уже существует'); return; }
 
@@ -1756,19 +1794,16 @@ function addTileFormat() {
             fmt.boy = boy;
         }
 
-        // Сохранить в custom_formats
         let custom = [];
         try { custom = JSON.parse(localStorage.getItem('custom_formats') || '[]'); } catch(e) {}
         if (!Array.isArray(custom)) custom = [];
         custom.push(fmt);
         localStorage.setItem('custom_formats', JSON.stringify(custom));
 
-        // Пересобрать
         applyPlans();
         renderFormats();
         renderVerifyFormats();
         renderSettingsScreen();
-        // Очистить форму
         ['new_tile_name','new_tile_w','new_tile_h'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
         const cb = document.getElementById('new_tile_has_polir'); if (cb) cb.checked = false;
         toggleNewPolirFields();
@@ -1786,12 +1821,10 @@ function deleteTileFormat(id) {
         custom = custom.filter(f => f.id !== id);
         localStorage.setItem('custom_formats', JSON.stringify(custom));
 
-        // Удалить override из планов, если есть
         let plans = {};
         try { plans = JSON.parse(localStorage.getItem('tile_plans') || '{}'); } catch(e) {}
         if (plans[id]) { delete plans[id]; localStorage.setItem('tile_plans', JSON.stringify(plans)); }
 
-        // Сбросить выбор, если удалили выбранный
         if (selectedFormatId === id) selectedFormatId = null;
         if (selectedVerifyFormatId === id) selectedVerifyFormatId = null;
 
@@ -1895,12 +1928,12 @@ function resetSettings() {
     localStorage.removeItem('custom_formats');
     localStorage.removeItem('custom_pf_formats');
     localStorage.removeItem('custom_pf_lines');
+    localStorage.removeItem('line_speed');
     applyPlans();
     renderSettingsScreen();
     renderFormats();
     renderPFFormats();
     renderVerifyFormats();
-    updateConvField();
     showToast('Сброшено к заводским');
     vibrate(15);
 }
@@ -1923,7 +1956,6 @@ applyPlans();
 
 try {
     loadInputs(); loadSelection(); renderFormats();
-    updateConvField();
 } catch(err) { console.error('Init tile:', err); }
 
 try {
