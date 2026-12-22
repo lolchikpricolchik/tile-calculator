@@ -514,7 +514,6 @@
             <tbody>
                 <tr><td class="name">НК</td><td class="num m2" id="r-nk-m2">—</td><td class="num pct" id="r-nk-pct">—</td><td class="num pcs" id="r-nk-pcs">—</td></tr>
                 <tr><td class="name">Бой</td><td class="num m2" id="r-boy-m2">—</td><td class="num pct" id="r-boy-pct">—</td><td class="num pcs" id="r-boy-pcs">—</td></tr>
-                <tr><td class="name">Простои</td><td class="num m2" id="r-conv-m2">—</td><td class="num pct" id="r-conv-pct">—</td><td class="num pcs" id="r-conv-pcs">—</td></tr>
                 <tr class="total"><td class="name">Общие потери</td><td class="num m2" id="r-loss-m2">—</td><td class="num pct" id="r-loss-pct">—</td><td class="num pcs" id="r-loss-pcs">—</td></tr>
             </tbody>
         </table>
@@ -700,18 +699,6 @@
 <!-- ===================== ЭКРАН: НАСТРОЙКИ ===================== -->
 <div class="screen" id="screen-settings">
     <div class="card">
-        <div class="card-title">Производительность линии</div>
-        <div class="plan-note">
-            ⚠ Используется для пересчёта <b>простоев из минут в м²</b> при расчёте плитки.
-        </div>
-        <div class="plan-row" style="margin-top:8px;">
-            <label>Скорость линии</label>
-            <input type="number" step="any" id="lineSpeed" value="20">
-            <span class="plan-unit">м²/мин</span>
-        </div>
-    </div>
-
-    <div class="card">
         <div class="card-title">Плановые потери — плитка</div>
         <div class="plan-note">
             ⚠ Для линий <b>2550</b> и <b>2500</b> конвейер всегда <b>0.2%</b> — значение ниже игнорируется на этих линиях.
@@ -875,23 +862,11 @@ function applyPlans() {
 }
 
 // =========================================================
-// КОНВЕЙЕР / СКОРОСТЬ ЛИНИИ
+// КОНВЕЙЕР (для ПФ)
 // =========================================================
 function isFixedConvLine(line) { return FIXED_CONV_LINES.includes(line); }
 
-function getLineSpeed() {
-    try {
-        const v = parseFloat(localStorage.getItem('line_speed'));
-        if (!isNaN(v) && v > 0) return v;
-    } catch(e) {}
-    return 20;
-}
-function saveLineSpeed(v) {
-    try { localStorage.setItem('line_speed', String(v)); } catch(e) {}
-}
-
 function updateConvField() {
-    // Устаревшая функция — оставлена для совместимости вызовов
     const lineEl = document.getElementById('line');
     const convEl = document.getElementById('conv');
     if (!lineEl || !convEl) return;
@@ -1090,30 +1065,23 @@ function calc() {
         if (loadedM2 <= 0) { alert('Введите «Загружено»'); return; }
         if (downtimeMin < 0 || nkM2 < 0 || boyM2 < 0) { alert('Потери не могут быть отрицательными'); return; }
 
-        const speed = getLineSpeed(); // м²/мин
-        const downtimeM2 = downtimeMin * speed;
-
-        if (downtimeM2 > loadedM2) { alert('Простои (в м²) больше загрузки'); return; }
-
-        const sortedM2 = loadedM2 - downtimeM2;
+        // Простои в минутах в расчёт потерь не входят — только в отчёт
+        const sortedM2 = loadedM2;
         if (nkM2 + boyM2 > sortedM2) { alert('НК + Бой больше, чем рассортировано'); return; }
 
         const goodM2 = sortedM2 - nkM2 - boyM2;
 
         const tileArea = (fmt.w / 1000) * (fmt.h / 1000);
-        const loadedPcs = Math.round(loadedM2 / tileArea);
         const sortedPcs = Math.round(sortedM2 / tileArea);
         const goodPcs = Math.round(goodM2 / tileArea);
         const nkPcs = Math.round(nkM2 / tileArea);
         const boyPcs = Math.round(boyM2 / tileArea);
-        const downtimePcs = Math.round(downtimeM2 / tileArea);
-        const lossTotalM2 = nkM2 + boyM2 + downtimeM2;
-        const lossTotalPcs = nkPcs + boyPcs + downtimePcs;
+        const lossTotalM2 = nkM2 + boyM2;
+        const lossTotalPcs = nkPcs + boyPcs;
 
         const nkPct    = sortedM2 > 0 ? (nkM2    / sortedM2) * 100 : 0;
         const boyPct   = sortedM2 > 0 ? (boyM2   / sortedM2) * 100 : 0;
-        const convPct  = loadedM2 > 0 ? (downtimeM2 / loadedM2) * 100 : 0;
-        const totalPct = loadedM2 > 0 ? (lossTotalM2 / loadedM2) * 100 : 0;
+        const totalPct = sortedM2 > 0 ? (lossTotalM2 / sortedM2) * 100 : 0;
 
         document.getElementById('r-sorted-m2').textContent = sortedM2.toFixed(2) + ' м²';
         document.getElementById('r-sorted-pcs').textContent = `${sortedPcs} шт`;
@@ -1128,9 +1096,6 @@ function calc() {
         document.getElementById('r-boy-m2').textContent = boyM2.toFixed(2);
         document.getElementById('r-boy-pct').textContent = boyPct.toFixed(2) + '%';
         document.getElementById('r-boy-pcs').textContent = boyPcs + ' шт';
-        document.getElementById('r-conv-m2').textContent = downtimeM2.toFixed(2);
-        document.getElementById('r-conv-pct').textContent = convPct.toFixed(2) + '%';
-        document.getElementById('r-conv-pcs').textContent = downtimePcs + ' шт';
         document.getElementById('r-loss-m2').textContent = lossTotalM2.toFixed(2);
         document.getElementById('r-loss-pct').textContent = totalPct.toFixed(2) + '%';
         document.getElementById('r-loss-pcs').textContent = lossTotalPcs + ' шт';
@@ -1138,10 +1103,10 @@ function calc() {
         document.getElementById('result').classList.add('show');
         lastTileData = {
             line, product, fmtLabel, fmtName: fmt.name,
-            loadedM2, downtimeMin, downtimeM2, sortedM2,
+            loadedM2, downtimeMin, sortedM2,
             nkM2, nkPct, boyM2, boyPct,
             goodM2, goodPcs,
-            lossTotalM2, lossTotalPcs, totalPct, convPct,
+            lossTotalM2, lossTotalPcs, totalPct,
             date: new Date().toLocaleString('ru-RU')
         };
         saveToHistory(lastTileData);
@@ -1149,7 +1114,7 @@ function calc() {
     } catch(err) { alert('Ошибка расчёта: ' + err.message); console.error(err); }
 }
 
-// Отчёт для начальства — БЕЗ ДАТЫ
+// Отчёт для начальства — БЕЗ ДАТЫ, простои в минутах
 function buildTileReport(d) {
     const lines = [
         `Линия: ${d.line}`,
@@ -1628,8 +1593,6 @@ async function buildShiftReport() {
 // НАСТРОЙКИ
 // =========================================================
 function renderSettingsScreen() {
-    const speedEl = document.getElementById('lineSpeed');
-    if (speedEl) speedEl.value = getLineSpeed();
     renderSettingsTile();
     renderSettingsPF();
 }
@@ -1692,13 +1655,6 @@ function renderSettingsPF() {
 
 function saveSettings() {
     try {
-        const speedEl = document.getElementById('lineSpeed');
-        if (speedEl) {
-            const v = parseFloat(speedEl.value);
-            if (isNaN(v) || v <= 0) { alert('Проверьте скорость линии'); return; }
-            saveLineSpeed(v);
-        }
-
         const tilePlans = {};
         FORMATS.forEach(fmt => {
             const o = {};
@@ -1928,7 +1884,6 @@ function resetSettings() {
     localStorage.removeItem('custom_formats');
     localStorage.removeItem('custom_pf_formats');
     localStorage.removeItem('custom_pf_lines');
-    localStorage.removeItem('line_speed');
     applyPlans();
     renderSettingsScreen();
     renderFormats();
